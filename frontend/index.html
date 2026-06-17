@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>診所管理平台</title>
+</head>
+<body>
+  <script>
+    const API = 'http://localhost:3000'
+    fetch(`${API}/api/auth/session`, { credentials: 'include' })
+      .then(r => r.json())
+      .then(d => { location.href = d.user ? 'dashboard.html' : 'login.html' })
+      .catch(() => { location.href = 'login.html' })
+  </script>
+</body>
+</html>

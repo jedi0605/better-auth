@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>發送邀請</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #f3f4f6; margin: 0; min-height: 100vh; }
+    header { background: white; border-bottom: 1px solid #e5e7eb; padding: .75rem 1.5rem; display: flex; align-items: center; gap: 1rem; }
+    header a { color: #2563eb; font-size: .875rem; text-decoration: none; }
+    header h2 { margin: 0; font-size: 1rem; color: #111; }
+    main { max-width: 620px; margin: 2rem auto; padding: 0 1rem; }
+    .card { background: white; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.08); padding: 1.75rem; }
+    h1 { margin: 0 0 .25rem; font-size: 1.375rem; }
+    .clinic-sub { color: #6b7280; font-size: .875rem; margin: 0 0 1.5rem; }
+    .tabs { display: flex; gap: 0; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; margin-bottom: 1.5rem; }
+    .tab-btn { flex: 1; padding: .625rem; border: none; background: #f9fafb; cursor: pointer; font-size: .875rem; font-weight: 500; color: #6b7280; transition: background .15s; }
+    .tab-btn.active { background: #2563eb; color: white; }
+    .tab-btn:not(:last-child) { border-right: 1px solid #e5e7eb; }
+    label { display: block; font-size: .875rem; font-weight: 500; color: #374151; margin-bottom: .25rem; margin-top: .875rem; }
+    label:first-child { margin-top: 0; }
+    input, select { display: block; width: 100%; padding: .5rem .75rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: .875rem; background: white; }
+    input:focus, select:focus { outline: none; border-color: #2563eb; }
+    .btn { display: block; width: 100%; padding: .625rem; border-radius: 6px; font-size: .875rem; font-weight: 500; cursor: pointer; border: none; text-align: center; margin-top: 1.25rem; }
+    .btn-primary { background: #2563eb; color: white; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-primary:disabled { opacity: .6; cursor: not-allowed; }
+    .btn-outline { background: none; border: 1px solid #d1d5db; color: #374151; margin-top: .5rem; }
+    .btn-outline:hover { background: #f9fafb; }
+    .msg { font-size: .875rem; margin-top: .875rem; padding: .5rem .75rem; border-radius: 6px; }
+    .error { color: #dc2626; background: #fef2f2; }
+    .success { color: #16a34a; background: #f0fdf4; }
+    .slot-list { display: flex; flex-direction: column; gap: .5rem; margin-bottom: 1rem; }
+    .slot-item { display: flex; align-items: center; gap: .75rem; padding: .625rem .875rem; border: 2px solid #e5e7eb; border-radius: 6px; cursor: pointer; font-size: .875rem; }
+    .slot-item:hover { border-color: #93c5fd; }
+    .slot-item.selected { border-color: #2563eb; background: #eff6ff; }
+    .slot-item input[type="radio"] { accent-color: #2563eb; }
+    .slot-npi { font-weight: 600; color: #111; }
+    .slot-meta { color: #6b7280; font-size: .8rem; }
+    .slot-status { font-size: .75rem; color: #f59e0b; background: #fef3c7; padding: .1rem .4rem; border-radius: 9999px; margin-left: auto; }
+    .divider { border: none; border-top: 1px solid #e5e7eb; margin: 1.25rem 0; }
+    .add-npi-form { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 1rem; margin-top: .75rem; }
+    .add-npi-form h4 { margin: 0 0 .75rem; font-size: .875rem; color: #374151; }
+    .empty { color: #9ca3af; font-size: .875rem; text-align: center; padding: 1rem 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="dashboard.html">← 返回</a>
+    <h2 id="headerTitle">發送邀請</h2>
+  </header>
+  <main>
+    <div class="card">
+      <h1>邀請成員</h1>
+      <p class="clinic-sub" id="clinicSub">載入中...</p>
+
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('existing')">現有 Slot</button>
+        <button class="tab-btn" onclick="switchTab('new')">新邀請</button>
+      </div>
+
+      <!-- Tab A: 現有 Slot -->
+      <div id="tabExisting">
+        <div id="slotList"><p class="empty">載入中...</p></div>
+        <div id="selectedSlotInfo" hidden>
+          <label>受邀者 Email</label>
+          <input type="email" id="slotEmail" placeholder="doctor@example.com">
+          <button class="btn btn-primary" id="slotSubmitBtn" onclick="submitExisting()">發送邀請</button>
+        </div>
+        <div id="tabAMsg" class="msg" hidden></div>
+      </div>
+
+      <!-- Tab B: 新邀請 -->
+      <div id="tabNew" hidden>
+        <label>角色</label>
+        <select id="roleSelect" onchange="onRoleChange()">
+          <option value="">請選擇角色</option>
+          <option value="provider">醫師 / Provider</option>
+          <option value="clinic_admin">診所管理員</option>
+        </select>
+
+        <div id="providerSection" hidden>
+          <label>選擇 NPI</label>
+          <div id="providerList"><p class="empty">載入中...</p></div>
+          <button class="btn btn-outline" onclick="toggleAddNpi()">+ 新增 NPI</button>
+          <div class="add-npi-form" id="addNpiForm" hidden>
+            <h4>新增 Provider NPI</h4>
+            <label>NPI 號碼</label>
+            <input type="text" id="npiInput" placeholder="10 位數字">
+            <label>醫師姓名</label>
+            <input type="text" id="npiName" placeholder="姓名">
+            <label>專科（選填）</label>
+            <input type="text" id="npiSpecialty" placeholder="如：家醫科">
+            <button class="btn btn-outline" style="margin-top:.625rem" onclick="submitAddNpi()">新增並選取</button>
+            <div id="npiMsg" class="msg" hidden></div>
+          </div>
+        </div>
+
+        <label>受邀者 Email</label>
+        <input type="email" id="newEmail" placeholder="doctor@example.com">
+        <button class="btn btn-primary" id="newSubmitBtn" onclick="submitNew()">發送邀請</button>
+        <div id="tabBMsg" class="msg" hidden></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const API = 'http://localhost:3000'
+    const params = new URLSearchParams(location.search)
+    const clinicId = params.get('clinicId')
+    const clinicName = params.get('clinicName') ?? clinicId
+
+    let activeTab = 'existing'
+    let selectedSlotId = null
+    let selectedProviderId = null
+    let pendingSlots = []
+    let providers = []
+
+    async function init() {
+      const res = await fetch(`${API}/api/me`, { credentials: 'include' })
+      if (!res.ok) { location.href = 'login.html'; return }
+
+      if (!clinicId) {
+        document.getElementById('clinicSub').textContent = '缺少 clinicId 參數'
+        return
+      }
+
+      document.getElementById('clinicSub').textContent = clinicName
+      document.getElementById('headerTitle').textContent = `發送邀請 — ${clinicName}`
+
+      loadPendingSlots()
+    }
+
+    async function loadPendingSlots() {
+      const res = await fetch(`${API}/api/clinics/${clinicId}/members/pending`, { credentials: 'include' })
+      if (!res.ok) {
+        document.getElementById('slotList').innerHTML = '<p class="empty">無法載入 slots</p>'
+        return
+      }
+      pendingSlots = await res.json()
+      renderSlotList()
+    }
+
+    function renderSlotList() {
+      const el = document.getElementById('slotList')
+      if (!pendingSlots.length) {
+        el.innerHTML = '<p class="empty">目前無 pending slots。請切換至「新邀請」建立。</p>'
+        return
+      }
+      el.innerHTML = `<div class="slot-list">${pendingSlots.map(s => `
+        <label class="slot-item" id="slot-${s.id}" onclick="selectSlot('${s.id}')">
+          <input type="radio" name="slot" value="${s.id}">
+          <div style="flex:1">
+            <div class="slot-npi">${s.provider ? esc(s.provider.name) + ' — NPI ' + esc(s.provider.npi) : '無 NPI 資料'}</div>
+            <div class="slot-meta">${s.provider?.specialty ? esc(s.provider.specialty) : ''}${s.role === 'clinic_admin' ? '管理員' : '醫師'}</div>
+            ${s.invited_email ? `<div class="slot-meta">已邀請：${esc(s.invited_email)}</div>` : ''}
+          </div>
+          <span class="slot-status">待啟用</span>
+        </label>
+      `).join('')}</div>`
+    }
+
+    function selectSlot(id) {
+      selectedSlotId = id
+      document.querySelectorAll('.slot-item').forEach(el => el.classList.remove('selected'))
+      const el = document.getElementById(`slot-${id}`)
+      if (el) el.classList.add('selected')
+      document.getElementById('selectedSlotInfo').hidden = false
+    }
+
+    async function submitExisting() {
+      const email = document.getElementById('slotEmail').value.trim()
+      if (!selectedSlotId || !email) { showMsg('tabAMsg', '請先選取 slot 並填入 email', 'error'); return }
+
+      const btn = document.getElementById('slotSubmitBtn')
+      btn.disabled = true
+      try {
+        const res = await fetch(`${API}/api/invitations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ clinicMemberId: selectedSlotId, email }),
+        })
+        const data = await res.json()
+        if (!res.ok) { showMsg('tabAMsg', data.error ?? '發送失敗', 'error'); return }
+        showMsg('tabAMsg', '邀請已寄出！', 'success')
+        selectedSlotId = null
+        document.getElementById('slotEmail').value = ''
+        document.getElementById('selectedSlotInfo').hidden = true
+        loadPendingSlots()
+      } finally {
+        btn.disabled = false
+      }
+    }
+
+    async function onRoleChange() {
+      const role = document.getElementById('roleSelect').value
+      const section = document.getElementById('providerSection')
+      section.hidden = role !== 'provider'
+      if (role === 'provider' && !providers.length) {
+        await loadProviders()
+      }
+    }
+
+    async function loadProviders() {
+      const res = await fetch(`${API}/api/providers`, { credentials: 'include' })
+      if (!res.ok) return
+      providers = await res.json()
+      renderProviders()
+    }
+
+    function renderProviders() {
+      const el = document.getElementById('providerList')
+      if (!providers.length) {
+        el.innerHTML = '<p class="empty">尚無 NPI 資料，請新增。</p>'
+        return
+      }
+      el.innerHTML = `<div class="slot-list">${providers.map(p => `
+        <label class="slot-item" id="prov-${p.id}" onclick="selectProvider('${p.id}')">
+          <input type="radio" name="provider" value="${p.id}">
+          <div>
+            <div class="slot-npi">${esc(p.name)} — NPI ${esc(p.npi)}</div>
+            ${p.specialty ? `<div class="slot-meta">${esc(p.specialty)}</div>` : ''}
+          </div>
+        </label>
+      `).join('')}</div>`
+    }
+
+    function selectProvider(id) {
+      selectedProviderId = id
+      document.querySelectorAll('#providerList .slot-item').forEach(el => el.classList.remove('selected'))
+      const el = document.getElementById(`prov-${id}`)
+      if (el) el.classList.add('selected')
+    }
+
+    function toggleAddNpi() {
+      const form = document.getElementById('addNpiForm')
+      form.hidden = !form.hidden
+    }
+
+    async function submitAddNpi() {
+      const npi = document.getElementById('npiInput').value.trim()
+      const name = document.getElementById('npiName').value.trim()
+      const specialty = document.getElementById('npiSpecialty').value.trim()
+
+      if (!npi || !name) { showMsg('npiMsg', 'NPI 號碼和姓名必填', 'error'); return }
+
+      const res = await fetch(`${API}/api/providers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ npi, name, specialty: specialty || undefined }),
+      })
+      const data = await res.json()
+      if (!res.ok) { showMsg('npiMsg', data.error ?? '新增失敗', 'error'); return }
+
+      showMsg('npiMsg', 'NPI 已新增', 'success')
+      document.getElementById('npiInput').value = ''
+      document.getElementById('npiName').value = ''
+      document.getElementById('npiSpecialty').value = ''
+      document.getElementById('addNpiForm').hidden = true
+
+      await loadProviders()
+      selectProvider(data.id)
+    }
+
+    async function submitNew() {
+      const role = document.getElementById('roleSelect').value
+      const email = document.getElementById('newEmail').value.trim()
+
+      if (!role) { showMsg('tabBMsg', '請選擇角色', 'error'); return }
+      if (!email) { showMsg('tabBMsg', '請填入 email', 'error'); return }
+      if (role === 'provider' && !selectedProviderId) { showMsg('tabBMsg', '請選取 NPI', 'error'); return }
+
+      const btn = document.getElementById('newSubmitBtn')
+      btn.disabled = true
+      try {
+        const body = {
+          clinicId,
+          email,
+          role,
+          ...(role === 'provider' ? { providerId: selectedProviderId } : {}),
+        }
+        const res = await fetch(`${API}/api/invitations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(body),
+        })
+        const data = await res.json()
+        if (!res.ok) { showMsg('tabBMsg', data.error ?? '發送失敗', 'error'); return }
+        showMsg('tabBMsg', '邀請已寄出！', 'success')
+        document.getElementById('roleSelect').value = ''
+        document.getElementById('newEmail').value = ''
+        document.getElementById('providerSection').hidden = true
+        selectedProviderId = null
+        loadPendingSlots()
+      } finally {
+        btn.disabled = false
+      }
+    }
+
+    function switchTab(tab) {
+      activeTab = tab
+      document.getElementById('tabExisting').hidden = tab !== 'existing'
+      document.getElementById('tabNew').hidden = tab !== 'new'
+      document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+        btn.classList.toggle('active', (i === 0 && tab === 'existing') || (i === 1 && tab === 'new'))
+      })
+    }
+
+    function showMsg(id, text, type) {
+      const el = document.getElementById(id)
+      if (!el) return
+      el.textContent = text
+      el.className = `msg ${type}`
+      el.hidden = false
+    }
+
+    function esc(str) {
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+    }
+
+    init()
+  </script>
+</body>
+</html>

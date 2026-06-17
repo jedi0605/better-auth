@@ -40,8 +40,8 @@
 | 後端框架 | Express 5 | 輕量、設定簡單 |
 | Auth 函式庫 | better-auth 1.x | TypeScript-first auth |
 | 語言 | TypeScript（tsx） | 開發時不需編譯 |
-| 資料庫 | SQLite（better-sqlite3 + Prisma） | 本機開發零設定 |
-| ORM | Prisma（DB First） | 型別安全的資料庫操作 |
+| 資料庫 | SQLite | 本機開發零設定 |
+| ORM | Prisma 7（DB First + prismaAdapter） | 型別安全的資料庫操作，統一管理所有表 |
 | Email（開發） | Nodemailer + Ethereal | 攔截信件，不實際寄出 |
 | Email（正式） | Resend（選配） | 免費額度寬裕 |
 | 前端 | 純 HTML + Fetch API | 無建置步驟 |
@@ -50,11 +50,13 @@
 
 ## 角色設計
 
-| 角色 | 說明 | 儲存位置 |
+| 角色 | 說明 | 識別方式 |
 |------|------|---------|
-| `platform_admin` | 管理所有診所，可邀請診所管理員 | `user.role`（better-auth 自訂欄位） |
-| `clinic_admin` | 管理單一診所，可邀請醫師 | `clinic_members.role` |
-| `doctor` | 可同時屬於多個診所 | `clinic_members.role` |
+| `platform_admin` | 管理所有診所，可邀請診所管理員 | `seed.ts` 建立，透過獨立機制識別（見 Step 10） |
+| `clinic_admin` | 管理單一診所，可邀請醫師 | `clinic_members.role = 'clinic_admin'` |
+| `doctor` | 可同時屬於多個診所 | `clinic_members.role = 'doctor'` |
+
+> `user` 表不含 `role` 欄位，診所相關角色均透過 `clinic_members` 表識別。
 
 ---
 
@@ -64,13 +66,16 @@
 better-auth/
 ├── backend/
 │   ├── sql/
-│   │   └── 001_custom_tables.sql     ← 自訂表的 SQL（DB First 來源）
+│   │   ├── 001_better_auth_tables.sql  ← better-auth 所需表（user, session, account...）
+│   │   ├── 002_custom_tables.sql       ← 自訂業務表（clinics, clinic_members, invitations）
+│   │   └── 003_remove_user_role.sql    ← 移除 user.role 欄位（已執行）
 │   ├── prisma/
 │   │   └── schema.prisma             ← 由 prisma db pull 自動產生，不手動編輯
+│   ├── prisma.config.ts              ← Prisma 7 設定（DATABASE_URL 在此，非 schema.prisma）
 │   ├── src/
 │   │   ├── index.ts                  ← Express 主程式
-│   │   ├── auth.ts                   ← better-auth 設定（better-sqlite3 adapter）
-│   │   ├── db.ts                     ← Prisma Client 單例（自訂表操作用）
+│   │   ├── auth.ts                   ← better-auth 設定（prismaAdapter）
+│   │   ├── db.ts                     ← Prisma Client 單例
 │   │   ├── email.ts                  ← Nodemailer 信件輔助函式
 │   │   ├── seed.ts                   ← 建立平台管理員帳號（執行一次）
 │   │   ├── routes/
@@ -104,10 +109,10 @@ better-auth/
 
 | 表 | 建立方式 | 誰操作 |
 |----|---------|--------|
-| `user`、`session`、`account`、`verification` | better-auth 第一次啟動自動建立 | better-auth |
-| `clinics`、`clinic_members`、`invitations` | 開發者寫 SQL，手動執行 | Prisma Client |
+| `user`、`session`、`account`、`verification`、`twoFactor` | `001_better_auth_tables.sql` 手動執行 | better-auth（透過 prismaAdapter） |
+| `clinics`、`clinic_members`、`invitations` | `002_custom_tables.sql` 手動執行 | Prisma Client |
 
-兩套共用同一個 `dev.db` 檔案。
+全部共用同一個 `dev.db` 檔案，透過 `prismaAdapter` 統一連線，不需要 `better-sqlite3`。
 
 ### `clinics` — 診所資料
 
@@ -161,8 +166,6 @@ fnm install 26 && fnm use 26
 
 驗證：`node -v` 應顯示 `v26.x.x`
 
-> **注意**：`better-sqlite3` 是原生模組，macOS 需先安裝 Xcode Command Line Tools：`xcode-select --install`
-
 ### pnpm
 
 ```bash
@@ -195,7 +198,7 @@ touch backend/src/routes/me.ts
 touch backend/src/middleware/requireAuth.ts
 touch backend/src/middleware/isPlatformAdmin.ts
 touch backend/src/middleware/isClinicAdmin.ts
-touch backend/sql/001_custom_tables.sql
+touch backend/sql/001_better_auth_tables.sql backend/sql/002_custom_tables.sql
 
 touch frontend/login.html frontend/forgot-password.html
 touch frontend/reset-password.html frontend/mfa.html
@@ -229,14 +232,13 @@ dist
 ### 正式依賴
 
 ```bash
-pnpm add express better-auth better-sqlite3 nodemailer dotenv cors @prisma/client
+pnpm add express better-auth nodemailer dotenv cors @prisma/client
 ```
 
 | 套件 | 用途 |
 |------|------|
 | `express` | Web 框架 |
 | `better-auth` | Auth 函式庫 |
-| `better-sqlite3` | better-auth 的 SQLite adapter |
 | `nodemailer` | 寄送 Email |
 | `dotenv` | 載入 .env 變數 |
 | `cors` | 跨來源請求 |
@@ -245,7 +247,17 @@ pnpm add express better-auth better-sqlite3 nodemailer dotenv cors @prisma/clien
 ### 開發依賴
 
 ```bash
-pnpm add -D typescript tsx prisma @types/express @types/nodemailer @types/cors @types/node @types/better-sqlite3
+pnpm add -D typescript tsx prisma @types/express @types/nodemailer @types/cors @types/node
+```
+
+### pnpm 原生模組設定
+
+在 `package.json` 加入以下區段，避免安裝時出現 `pnpm approve-builds` 互動式提示：
+
+```json
+"pnpm": {
+  "onlyBuiltDependencies": ["@prisma/engines", "esbuild", "prisma"]
+}
 ```
 
 ---
@@ -322,75 +334,117 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 DB First 的核心概念：**SQL 是資料庫結構的唯一來源**，Prisma 負責讀取並產生型別，不負責建立或修改表。
 
-### 6-1. 設定 Prisma
+```
+SQL 檔 → sqlite3 執行 → pnpm db:pull → Prisma Client 型別更新
+```
+
+### 6-1. 初始化 Prisma
 
 在 `backend/` 執行：
 
 ```bash
-npx prisma init --datasource-provider sqlite
+pnpm prisma init --datasource-provider sqlite
 ```
 
-這會建立 `prisma/schema.prisma`，並在 `.env` 加入 `DATABASE_URL`（若已存在會跳過）。
+這會建立：
+- `prisma/schema.prisma` — schema 定義（由 db:pull 自動維護）
+- `prisma.config.ts` — Prisma 7 設定檔（DATABASE_URL 在此）
 
-確認 `prisma/schema.prisma` 的 datasource 區塊指向正確的環境變數：
+**Prisma 7 重要改變**：資料庫 URL 從 `schema.prisma` 移至 `prisma.config.ts`。
+`schema.prisma` 的 datasource 區塊**不需要** `url` 欄位：
 
-```
+```prisma
 datasource db {
   provider = "sqlite"
-  url      = env("DATABASE_URL")
+  // 沒有 url — Prisma 7 從 prisma.config.ts 讀取
 }
 ```
 
-### 6-2. 撰寫自訂表 SQL
+`prisma.config.ts`（自動產生）：
 
-在 `sql/001_custom_tables.sql` 寫入三張自訂表的 `CREATE TABLE` 語法（參考上方資料庫設計章節）。
+```typescript
+import "dotenv/config";
+import { defineConfig } from "prisma/config";
 
-### 6-3. 啟動伺服器讓 better-auth 建立 Auth 表
+export default defineConfig({
+  schema: "prisma/schema.prisma",
+  datasource: { url: process.env["DATABASE_URL"] },
+});
+```
 
-執行 `pnpm dev`，better-auth 會在第一次啟動時自動在 `dev.db` 建立：
-- `user`
-- `session`
-- `account`
-- `verification`
+若 `schema.prisma` 中有 `url = env("DATABASE_URL")` 這行，**必須刪除**，否則 Prisma 7 會報錯。
 
-確認伺服器正常啟動後，按 Ctrl+C 停止。
+### 6-2. 撰寫 SQL 並建立資料庫
 
-### 6-4. 執行自訂 SQL
+**`sql/001_better_auth_tables.sql`** — better-auth 所需的五張表：
 
-將 `sql/001_custom_tables.sql` 套用到 `dev.db`。
+```sql
+CREATE TABLE IF NOT EXISTS "user" (
+  "id"            TEXT NOT NULL PRIMARY KEY,
+  "name"          TEXT NOT NULL,
+  "email"         TEXT NOT NULL UNIQUE,
+  "emailVerified" BOOLEAN NOT NULL DEFAULT false,   -- 不能用 INTEGER，否則 Prisma 推斷為 Int
+  "image"         TEXT,
+  "createdAt"     DATETIME NOT NULL,                -- 不能用 TEXT，否則 Prisma 推斷為 String
+  "updatedAt"     DATETIME NOT NULL
+);
+-- session、account、verification、twoFactor 同理（見 sql/001_better_auth_tables.sql）
+```
 
-可用以下任一方式執行：
+> **重要**：better-auth 的 prismaAdapter 傳入的是 `Boolean` 和 `DateTime`，Prisma 必須用對應型別才能寫入。SQLite 的 `INTEGER` 會被 Prisma 推斷為 `Int`（不是 `Boolean`），`TEXT` 會被推斷為 `String`（不是 `DateTime`），兩者都會導致 `PrismaClientValidationError`。
+
+**`sql/002_custom_tables.sql`** — 自訂業務表：
+
+```sql
+CREATE TABLE IF NOT EXISTS "clinics" (
+  "id"         TEXT NOT NULL PRIMARY KEY,
+  "name"       TEXT NOT NULL,
+  "address"    TEXT,
+  "phone"      TEXT,
+  "created_at" TEXT NOT NULL
+);
+-- clinic_members、invitations 同理（見 sql/002_custom_tables.sql）
+```
+
+> **重要**：所有 id 欄位必須為 `TEXT NOT NULL PRIMARY KEY`，加上 `NOT NULL` Prisma 才能正確推斷為非 nullable（`String` 而非 `String?`），否則 `@id` 會出錯。
+
+### 6-3. 執行 SQL
+
+可用以下任一方式執行兩個 SQL 檔：
 
 **方式 A — 命令列（需安裝 sqlite3 CLI）**
 ```bash
-sqlite3 dev.db < sql/001_custom_tables.sql
+sqlite3 dev.db < sql/001_better_auth_tables.sql
+sqlite3 dev.db < sql/002_custom_tables.sql
 ```
 
 **方式 B — DB Browser for SQLite（GUI 工具）**
 1. 下載 [DB Browser for SQLite](https://sqlitebrowser.org)
-2. 開啟 `backend/dev.db`
+2. 開啟 `backend/dev.db`（不存在會自動建立）
 3. 切換到「Execute SQL」分頁
-4. 貼上 SQL 內容並執行
+4. 依序貼上兩個 SQL 檔的內容並執行
 
-### 6-5. 讓 Prisma 讀取 DB 結構
+### 6-4. 讓 Prisma 讀取 DB 結構
 
 ```bash
 pnpm db:pull
 ```
 
-此指令執行 `prisma db pull`（讀取 `dev.db` 所有表，更新 `prisma/schema.prisma`）再執行 `prisma generate`（產生 TypeScript 型別）。
+此指令執行 `prisma db pull`（讀取 `dev.db` 所有表，更新 `prisma/schema.prisma`）再執行 `prisma generate`（產生 TypeScript 型別至 `src/generated/prisma/`）。
 
-執行完成後，`prisma/schema.prisma` 會自動包含所有表的 model 定義（better-auth 的表 + 自訂表）。
+執行完成後，`prisma/schema.prisma` 會自動包含所有 8 張表的 model 定義。
 
 > **重要**：`schema.prisma` 由工具自動產生，**不要手動編輯**。每次 SQL 有變動，重新執行 `pnpm db:pull` 即可。
 
-### 6-6. 日後更新 Schema 的流程
+### 6-5. 日後更新 Schema 的流程
 
 當需要修改資料庫結構時：
 
-1. 新增 SQL 檔（如 `sql/002_add_clinic_logo.sql`），寫入 `ALTER TABLE` 或新 `CREATE TABLE`
-2. 執行 SQL（同 6-4）
+1. 新增 SQL 檔（如 `sql/004_add_clinic_logo.sql`），寫入 `ALTER TABLE` 或新 `CREATE TABLE`
+2. 執行 SQL（同 6-3）
 3. 執行 `pnpm db:pull` 更新 Prisma schema 與型別
+
+若 `pnpm db:pull` 因 schema.prisma 內容不一致而失敗，可用 `pnpm prisma db pull --force` 強制覆寫。
 
 ---
 
@@ -398,20 +452,33 @@ pnpm db:pull
 
 `auth.ts` 建立並匯出 `auth` 物件，Express 主程式用它處理所有 `/api/auth/*` 請求。
 
-better-auth 使用 **better-sqlite3 adapter**（不是 Prisma），它會自己管理 auth 相關表的讀寫。
+better-auth 使用 **prismaAdapter**，透過同一個 Prisma Client 操作所有資料表（auth 表與自訂表共用同一個 DB 連線）。
+
+```typescript
+import { betterAuth } from 'better-auth'
+import { prismaAdapter } from 'better-auth/adapters/prisma'
+import { twoFactor } from 'better-auth/plugins'
+import { prisma } from './db.js'
+
+export const auth = betterAuth({
+  database: prismaAdapter(prisma, { provider: 'sqlite' }),
+  secret: process.env.BETTER_AUTH_SECRET,
+  baseURL: process.env.BETTER_AUTH_URL,
+  trustedOrigins: [process.env.FRONTEND_URL!],
+  emailAndPassword: { /* ... */ },
+  emailVerification: { /* ... */ },
+  plugins: process.env.MFA_ENABLED === 'true' ? [twoFactor()] : [],
+})
+```
 
 ### 基本設定
 
 | 設定 | 說明 |
 |------|------|
-| `database` | BetterSQLite3Adapter，連線到 `DATABASE_URL`（去掉 `file:` 前綴） |
+| `database` | `prismaAdapter(prisma, { provider: 'sqlite' })`，共用 Prisma Client |
 | `secret` | `BETTER_AUTH_SECRET` |
 | `baseURL` | `BETTER_AUTH_URL` |
 | `trustedOrigins` | `[FRONTEND_URL]` |
-
-### 用戶自訂欄位
-
-在 `user.additionalFields` 加入 `role` 欄位，預設值 `"user"`，平台管理員為 `"platform_admin"`。
 
 ### Plugin 1 — `emailAndPassword`
 
@@ -436,11 +503,22 @@ better-auth 使用 **better-sqlite3 adapter**（不是 Prisma），它會自己�
 
 ## Step 8 — 設定 Prisma Client（db.ts）
 
-`db.ts` 建立並匯出一個共用的 Prisma Client 實例。
+`db.ts` 建立並匯出一個共用的 Prisma Client 實例，同時供 `auth.ts`（prismaAdapter）與所有 routes 使用。
 
-這個 Client 供所有 routes 使用，用來操作自訂表（clinics、clinic_members、invitations）。
+```typescript
+import { PrismaClient } from '../generated/prisma/index.js'
 
-建立一個 PrismaClient 單例，匯出供其他模組 import 使用。
+const globalForPrisma = globalThis as unknown as { prisma: PrismaClient }
+
+export const prisma = globalForPrisma.prisma ?? new PrismaClient()
+
+if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
+
+export default prisma
+```
+
+> **注意 import 路徑**：`'../generated/prisma'`，**不是** `'@prisma/client'`。
+> 原因：`schema.prisma` 設定了 `output = "../src/generated/prisma"`，Prisma Client 輸出到專案內部，與 `@prisma/client` 套件無關。
 
 ---
 
@@ -492,8 +570,9 @@ pnpm tsx src/seed.ts
 
 1. 先查詢資料庫是否已有該 email 的帳號，若有則跳過
 2. 呼叫 `auth.api.signUpEmail` 建立帳號
-3. 將 user 的 `role` 欄位更新為 `'platform_admin'`
-4. 輸出成功訊息
+3. 輸出成功訊息（平台管理員身份透過獨立機制識別，不儲存在 `user.role`）
+
+> `user` 表已移除 `role` 欄位。平台管理員的識別方式待後續決定（例如獨立 `platform_admins` 表）。
 
 > 這個腳本設計為冪等（idempotent）— 重複執行不會產生重複帳號，CI/CD 部署時可放心每次都執行。
 
@@ -516,7 +595,9 @@ node dist/index.js  # 啟動伺服器
 
 ### `isPlatformAdmin.ts`
 
-在 `requireAuth` 之後執行。檢查 `req.user.role === 'platform_admin'`，若不符合回傳 HTTP 403。
+在 `requireAuth` 之後執行。確認當前用戶具有平台管理員權限，若不符合回傳 HTTP 403。
+
+> `user` 表已移除 `role` 欄位，平台管理員識別機制待後續決定（可能是獨立 `platform_admins` 表）。
 
 ### `isClinicAdmin.ts`
 
@@ -572,7 +653,6 @@ node dist/index.js  # 啟動伺服器
   "id": "...",
   "name": "...",
   "email": "...",
-  "role": "platform_admin | user",
   "clinics": [
     { "id": "...", "name": "...", "role": "clinic_admin | doctor" }
   ]
@@ -665,10 +745,10 @@ Submit 後呼叫 `POST /api/invitations/:token/accept`，成功後跳轉 `dashbo
 
 頁面載入時呼叫 `GET /api/me`，若 401 → 跳轉 `login.html`。
 
-依 `role` 顯示不同內容：
-- `platform_admin` → 診所管理介面
-- `clinic_admin` → 成員列表與邀請醫師功能
-- `doctor` → 所屬診所清單
+依用戶身份顯示不同內容：
+- 平台管理員 → 診所管理介面
+- `clinic_admin`（透過 `clinics[].role` 判斷）→ 成員列表與邀請醫師功能
+- `doctor`（透過 `clinics[].role` 判斷）→ 所屬診所清單
 
 加入**登出**按鈕，呼叫 `POST /api/auth/sign-out`，跳轉 `login.html`。
 
@@ -691,10 +771,11 @@ pnpm dev
 
 ### 初始設定
 
-- [ ] `pnpm dev` 啟動後 better-auth 自動建立 auth 表（user、session、account、verification）
-- [ ] 執行 `sql/001_custom_tables.sql` 建立自訂表
-- [ ] `pnpm db:pull` 成功產生 `prisma/schema.prisma`
+- [ ] 執行 `sql/001_better_auth_tables.sql` 建立 auth 表
+- [ ] 執行 `sql/002_custom_tables.sql` 建立自訂表
+- [ ] `pnpm db:pull` 成功產生 `prisma/schema.prisma`（應有 8 個 model）
 - [ ] `pnpm db:studio` 確認所有表都存在
+- [ ] `pnpm dev` 啟動後 `GET /api/auth/session` 回傳 `{ session: null, user: null }`
 - [ ] `pnpm tsx src/seed.ts` 建立平台管理員帳號
 
 ---
@@ -761,11 +842,18 @@ pnpm dev
 
 ## Troubleshooting
 
-**`Cannot find module 'better-sqlite3'`**
-在 `backend/` 執行 `pnpm install`，若仍失敗執行 `pnpm rebuild better-sqlite3`。
+**`datasource property url is no longer supported in schema files`**
+Prisma 7 將 URL 設定移至 `prisma.config.ts`。刪除 `schema.prisma` datasource 區塊中的 `url = env("DATABASE_URL")` 這行。
 
 **`prisma db pull` 沒抓到自訂表**
 確認已執行 SQL 且 `DATABASE_URL` 指向正確的 `dev.db` 路徑（需有 `file:` 前綴）。
+
+**`pnpm db:pull` 失敗（schema validation error）**
+若 `schema.prisma` 內容不一致導致驗證失敗，執行 `pnpm prisma db pull --force` 強制覆寫。
+
+**id 欄位被推斷為 `String?`（nullable）**
+SQLite 的 `TEXT PRIMARY KEY`（沒有 `NOT NULL`）會讓 Prisma 推斷為 nullable，導致 `@id` 衝突。
+解法：所有 id 欄位改為 `TEXT NOT NULL PRIMARY KEY`，重新執行 SQL 後跑 `pnpm db:pull`。
 
 **瀏覽器出現 CORS 錯誤**
 確認 `.env` 的 `FRONTEND_URL` 與瀏覽器網址列完全一致（含埠號，結尾不加 `/`）。

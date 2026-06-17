@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>接受邀請</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #f3f4f6; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+    .card { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); width: 100%; max-width: 420px; }
+    h1 { margin: 0 0 .25rem; font-size: 1.5rem; }
+    .meta { color: #6b7280; font-size: .875rem; margin: 0 0 .75rem; }
+    .provider-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: .75rem 1rem; font-size: .875rem; color: #15803d; margin-bottom: 1.25rem; }
+    label { display: block; font-size: .875rem; font-weight: 500; color: #374151; margin-bottom: .25rem; margin-top: .875rem; }
+    input { display: block; width: 100%; padding: .5rem .75rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: 1rem; }
+    input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+    button { width: 100%; padding: .625rem; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 1rem; font-weight: 500; cursor: pointer; margin-top: 1.25rem; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .msg { font-size: .875rem; margin-top: .75rem; padding: .5rem .75rem; border-radius: 6px; }
+    .error { color: #dc2626; background: #fef2f2; }
+    .success { color: #16a34a; background: #f0fdf4; }
+    #loading { color: #6b7280; text-align: center; padding: 2rem 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div id="loading">驗證邀請連結中...</div>
+
+    <div id="content" hidden>
+      <h1 id="heading">接受邀請</h1>
+      <p class="meta" id="meta"></p>
+      <div id="providerBox" class="provider-box" hidden></div>
+      <div id="msg" class="msg" hidden></div>
+
+      <!-- 新用戶需要填寫姓名和密碼 -->
+      <form id="newUserForm" hidden>
+        <label for="name">您的姓名</label>
+        <input id="name" type="text" required autofocus>
+        <label for="password">設定密碼</label>
+        <input id="password" type="password" minlength="8" required placeholder="至少 8 個字元">
+        <button type="submit" id="newUserBtn">建立帳號並加入</button>
+      </form>
+
+      <!-- 已登入用戶直接加入 -->
+      <button id="joinBtn" hidden>加入診所</button>
+    </div>
+  </div>
+  <script>
+    const API = 'http://localhost:3000'
+    const token = new URLSearchParams(location.search).get('token')
+    let invitation = null
+
+    async function init() {
+      if (!token) { showError('邀請連結無效'); return }
+
+      const invRes = await fetch(`${API}/api/invitations/${token}`, { credentials: 'include' })
+      if (!invRes.ok) {
+        const d = await invRes.json()
+        showError(d.error ?? '邀請連結無效或已過期')
+        return
+      }
+      invitation = await invRes.json()
+
+      const roleLabel = invitation.role === 'clinic_admin' ? '診所管理員' : '醫師'
+      document.getElementById('heading').textContent = `加入 ${invitation.clinicName}`
+      document.getElementById('meta').textContent = `您已受邀成為 ${invitation.clinicName} 的${roleLabel}`
+
+      if (invitation.provider) {
+        const box = document.getElementById('providerBox')
+        const p = invitation.provider
+        box.textContent = `您將以 ${p.name}（NPI: ${p.npi}${p.specialty ? '・' + p.specialty : ''}）的身份加入`
+        box.hidden = false
+      }
+
+      const sessionRes = await fetch(`${API}/api/auth/session`, { credentials: 'include' })
+      const sessionData = await sessionRes.json()
+
+      document.getElementById('loading').hidden = true
+      document.getElementById('content').hidden = false
+
+      if (sessionData.user) {
+        document.getElementById('joinBtn').hidden = false
+      } else {
+        document.getElementById('newUserForm').hidden = false
+      }
+    }
+
+    document.getElementById('newUserForm').addEventListener('submit', async e => {
+      e.preventDefault()
+      const btn = document.getElementById('newUserBtn')
+      btn.disabled = true
+      try {
+        const res = await fetch(`${API}/api/invitations/${token}/accept`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            name: document.getElementById('name').value,
+            password: document.getElementById('password').value,
+          }),
+        })
+        const data = await res.json()
+        if (!res.ok) { showMsg(data.error ?? '加入失敗', 'error'); return }
+        showMsg('帳號建立成功！正在跳轉至登入頁...', 'success')
+        setTimeout(() => location.href = 'login.html', 2000)
+      } finally {
+        btn.disabled = false
+      }
+    })
+
+    document.getElementById('joinBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('joinBtn')
+      btn.disabled = true
+      try {
+        const res = await fetch(`${API}/api/invitations/${token}/accept`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({}),
+        })
+        const data = await res.json()
+        if (!res.ok) { showMsg(data.error ?? '加入失敗', 'error'); return }
+        showMsg('已成功加入！正在跳轉...', 'success')
+        setTimeout(() => location.href = 'dashboard.html', 1500)
+      } finally {
+        btn.disabled = false
+      }
+    })
+
+    function showError(text) {
+      document.getElementById('loading').hidden = true
+      document.getElementById('content').hidden = false
+      document.getElementById('heading').textContent = '連結無效'
+      document.getElementById('meta').textContent = ''
+      showMsg(text, 'error')
+    }
+
+    function showMsg(text, type = 'error') {
+      const el = document.getElementById('msg')
+      el.textContent = text
+      el.className = `msg ${type}`
+      el.hidden = false
+    }
+
+    init()
+  </script>
+</body>
+</html>

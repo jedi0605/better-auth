@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登入</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #f3f4f6; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+    .card { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); width: 100%; max-width: 400px; }
+    h1 { margin: 0 0 1.5rem; font-size: 1.5rem; color: #111; }
+    label { display: block; font-size: .875rem; font-weight: 500; color: #374151; margin-bottom: .25rem; }
+    input { display: block; width: 100%; padding: .5rem .75rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: 1rem; margin-bottom: 1rem; }
+    input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+    button { width: 100%; padding: .625rem; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 1rem; font-weight: 500; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .msg { font-size: .875rem; margin-bottom: 1rem; padding: .5rem .75rem; border-radius: 6px; color: #dc2626; background: #fef2f2; }
+    .links { text-align: center; margin-top: 1.25rem; font-size: .875rem; }
+    .links a { color: #2563eb; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>診所管理平台</h1>
+    <div id="msg" class="msg" hidden></div>
+    <form id="form">
+      <label for="identifier">Email 或 User ID</label>
+      <input id="identifier" type="text" placeholder="請輸入 Email 或 User ID" required autofocus autocomplete="username">
+      <label for="password">密碼</label>
+      <input id="password" type="password" required>
+      <button type="submit" id="btn">登入</button>
+    </form>
+    <div class="links">
+      <a href="forgot-password.html">忘記密碼？</a>
+    </div>
+  </div>
+  <script>
+    const API = 'http://localhost:3000'
+
+    document.getElementById('form').addEventListener('submit', async e => {
+      e.preventDefault()
+      const btn = document.getElementById('btn')
+      btn.disabled = true
+      btn.textContent = '登入中...'
+
+      const identifier = document.getElementById('identifier').value.trim()
+      const password = document.getElementById('password').value
+      const isEmail = identifier.includes('@')
+
+      try {
+        const res = await fetch(
+          `${API}/api/auth/sign-in/${isEmail ? 'email' : 'username'}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify(
+              isEmail
+                ? { email: identifier, password }
+                : { username: identifier, password }
+            ),
+          }
+        )
+        const data = await res.json()
+        if (!res.ok) { showMsg(data.message ?? '帳號或密碼錯誤'); return }
+        if (data.twoFactorRedirect) { location.href = 'mfa.html'; return }
+        location.href = 'dashboard.html'
+      } catch {
+        showMsg('網路錯誤，請稍後再試')
+      } finally {
+        btn.disabled = false
+        btn.textContent = '登入'
+      }
+    })
+
+    function showMsg(text) {
+      const el = document.getElementById('msg')
+      el.textContent = text
+      el.hidden = false
+    }
+  </script>
+</body>
+</html>

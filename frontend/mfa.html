@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>兩步驟驗證</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #f3f4f6; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+    .card { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); width: 100%; max-width: 400px; }
+    h1 { margin: 0 0 .5rem; font-size: 1.5rem; }
+    p.sub { color: #6b7280; font-size: .875rem; margin: 0 0 1.5rem; }
+    label { display: block; font-size: .875rem; font-weight: 500; color: #374151; margin-bottom: .25rem; }
+    input { display: block; width: 100%; padding: .75rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: 1.75rem; letter-spacing: .5rem; text-align: center; margin-bottom: 1rem; }
+    input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+    button { width: 100%; padding: .625rem; background: #2563eb; color: white; border: none; border-radius: 6px; font-size: 1rem; font-weight: 500; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .msg { font-size: .875rem; margin-bottom: 1rem; padding: .5rem .75rem; border-radius: 6px; color: #dc2626; background: #fef2f2; }
+    .resend { text-align: center; margin-top: 1rem; font-size: .875rem; color: #6b7280; }
+    .resend a { color: #2563eb; text-decoration: none; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>兩步驟驗證</h1>
+    <p class="sub" id="subtitle">正在寄送驗證碼...</p>
+    <div id="msg" class="msg" hidden></div>
+    <form id="form" hidden>
+      <label for="code">驗證碼</label>
+      <input id="code" type="text" inputmode="numeric" maxlength="6" required autocomplete="one-time-code">
+      <button type="submit" id="btn">驗證</button>
+    </form>
+    <div class="resend" id="resend" hidden>沒收到？<a onclick="sendOtp()">重新寄送</a></div>
+  </div>
+  <script>
+    const API = 'http://localhost:3000'
+
+    async function sendOtp() {
+      document.getElementById('subtitle').textContent = '正在寄送驗證碼...'
+      document.getElementById('form').hidden = true
+      document.getElementById('resend').hidden = true
+      document.getElementById('msg').hidden = true
+
+      const res = await fetch(`${API}/api/auth/two-factor/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+      })
+      if (!res.ok) {
+        document.getElementById('subtitle').textContent = '寄送失敗，請返回重新登入。'
+        return
+      }
+      document.getElementById('subtitle').textContent = '驗證碼已寄至您的 Email，10 分鐘內有效。'
+      document.getElementById('form').hidden = false
+      document.getElementById('resend').hidden = false
+      document.getElementById('code').focus()
+    }
+
+    document.getElementById('form').addEventListener('submit', async e => {
+      e.preventDefault()
+      const btn = document.getElementById('btn')
+      btn.disabled = true
+      try {
+        const res = await fetch(`${API}/api/auth/two-factor/verify-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ code: document.getElementById('code').value }),
+        })
+        const data = await res.json()
+        if (!res.ok) { showMsg(data.message ?? '驗證失敗'); return }
+        location.href = 'dashboard.html'
+      } finally {
+        btn.disabled = false
+      }
+    })
+
+    function showMsg(text) {
+      const el = document.getElementById('msg')
+      el.textContent = text
+      el.hidden = false
+    }
+
+    sendOtp()
+  </script>
+</body>
+</html>

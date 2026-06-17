@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime
+  updatedAt             DateTime
+  user                  user      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model clinic_members {
+  id            String        @id
+  clinic_id     String
+  user_id       String?
+  invited_email String?
+  status        String        @default("active")
+  role          String
+  provider_id   String?
+  specialty     String?
+  license_no    String?
+  joined_at     String
+  providers     providers?    @relation(fields: [provider_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  clinics       clinics       @relation(fields: [clinic_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  invitations   invitations[]
+}
+
+model clinics {
+  id             String           @id
+  name           String
+  address        String?
+  phone          String?
+  created_at     String
+  clinic_members clinic_members[]
+}
+
+model invitations {
+  id               String         @id
+  token            String         @unique(map: "sqlite_autoindex_invitations_2")
+  clinic_member_id String
+  invited_by       String
+  status           String         @default("pending")
+  expires_at       String
+  created_at       String
+  clinic_members   clinic_members @relation(fields: [clinic_member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique(map: "sqlite_autoindex_session_2")
+  createdAt DateTime
+  updatedAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      user     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model twoFactor {
+  id          String @id
+  secret      String
+  backupCodes String
+  userId      String
+  user        user   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model user {
+  id            String      @id
+  name          String
+  email         String      @unique(map: "sqlite_autoindex_user_2")
+  emailVerified Boolean     @default(false)
+  image         String?
+  createdAt     DateTime
+  updatedAt     DateTime
+  account       account[]
+  session       session[]
+  twoFactor     twoFactor[]
+}
+
+model verification {
+  id         String    @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime?
+  updatedAt  DateTime?
+}
+
+model providers {
+  id             String           @id
+  npi            String           @unique(map: "sqlite_autoindex_providers_2")
+  name           String
+  specialty      String?
+  created_at     String
+  clinic_members clinic_members[]
+}

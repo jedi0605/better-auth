@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>使用者管理 — 資料流動畫</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  body{font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:1.5rem}
+  h1{font-size:1.4rem;margin:0 0 .25rem}
+  .sub{color:#94a3b8;font-size:.85rem;margin-bottom:1rem}
+  .tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
+  .tab{padding:.45rem .9rem;border:1px solid #334155;background:#1e293b;color:#cbd5e1;border-radius:999px;cursor:pointer;font-size:.85rem;transition:.15s}
+  .tab:hover{border-color:#475569}
+  .tab.active{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600}
+  .wrap{display:grid;grid-template-columns:1fr 320px;gap:1rem;align-items:start}
+  @media(max-width:900px){.wrap{grid-template-columns:1fr}}
+  .stage{position:relative;height:540px;background:#111827;border:1px solid #1f2937;border-radius:12px;overflow:hidden}
+  .actor{position:absolute;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:.5rem .6rem;width:130px;text-align:center;transition:.25s;z-index:2}
+  .actor .ico{font-size:1.3rem}
+  .actor .nm{font-size:.78rem;font-weight:600;margin-top:.15rem}
+  .actor .meta{font-size:.62rem;color:#94a3b8;margin-top:.1rem;line-height:1.3}
+  .actor.hl{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.35),0 0 18px rgba(56,189,248,.25);transform:translateY(-2px)}
+  .actor.act{border-color:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.35)}
+  .actor.err{border-color:#ef4444;box-shadow:0 0 0 2px rgba(239,68,68,.45),0 0 18px rgba(239,68,68,.3)}
+  .db{width:150px;text-align:left;padding:.4rem .5rem}
+  .db .nm{text-align:left;display:flex;justify-content:space-between;align-items:center}
+  .db .cnt{font-size:.6rem;background:#334155;border-radius:6px;padding:0 .35rem;color:#cbd5e1}
+  .rows{margin-top:.3rem;display:flex;flex-direction:column;gap:.2rem;min-height:14px}
+  .row{font-size:.58rem;background:#0b1220;border:1px solid #1f2937;border-radius:5px;padding:.15rem .3rem;color:#cbd5e1;line-height:1.3;animation:pop .35s ease}
+  .row.flash{animation:flash 1s ease}
+  .row.del{opacity:.4;text-decoration:line-through}
+  @keyframes pop{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:none}}
+  @keyframes flash{0%{background:#1d4ed8}100%{background:#0b1220}}
+  #token{position:absolute;z-index:5;background:#fbbf24;color:#111;font-size:.62rem;font-weight:700;padding:.2rem .45rem;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.5);opacity:0;transition:left .8s cubic-bezier(.4,0,.2,1),top .8s cubic-bezier(.4,0,.2,1),opacity .3s;white-space:nowrap;max-width:200px;pointer-events:none}
+  #token.err{background:#ef4444;color:#fff}
+  #token2{position:absolute;z-index:5;background:#a78bfa;color:#111;font-size:.62rem;font-weight:700;padding:.2rem .45rem;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.5);opacity:0;transition:left .8s cubic-bezier(.4,0,.2,1),top .8s cubic-bezier(.4,0,.2,1),opacity .3s;white-space:nowrap;pointer-events:none}
+  .panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:1rem;position:sticky;top:1rem}
+  .ptitle{font-size:.95rem;font-weight:700;margin-bottom:.5rem;color:#fff}
+  .stepn{font-size:.7rem;color:#94a3b8;margin-bottom:.5rem}
+  .desc{font-size:.85rem;line-height:1.6;min-height:96px}
+  .desc code{background:#0b1220;padding:.05rem .3rem;border-radius:4px;font-size:.78rem;color:#7dd3fc}
+  .warn{color:#fca5a5}
+  .ok{color:#86efac}
+  .ctrls{display:flex;gap:.4rem;margin-top:1rem}
+  .ctrls button{flex:1;padding:.5rem;border:1px solid #334155;background:#0b1220;color:#e2e8f0;border-radius:8px;cursor:pointer;font-size:.8rem;transition:.15s}
+  .ctrls button:hover:not(:disabled){border-color:#475569;background:#1e293b}
+  .ctrls button:disabled{opacity:.4;cursor:not-allowed}
+  .ctrls button.play{background:#2563eb;border-color:#2563eb;color:#fff}
+  .bar{height:4px;background:#334155;border-radius:99px;margin-top:.8rem;overflow:hidden}
+  .bar>div{height:100%;background:#38bdf8;width:0;transition:width .3s}
+  .legend{display:flex;gap:1rem;flex-wrap:wrap;font-size:.7rem;color:#94a3b8;margin-top:.8rem}
+  .legend span{display:inline-flex;align-items:center;gap:.3rem}
+  .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+</style>
+</head>
+<body>
+  <h1>使用者管理 — 資料流動畫</h1>
+  <div class="sub">逐步觀察邀請、建立帳號、登入時資料如何在前端、後端與資料表之間流動</div>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="wrap">
+    <div class="stage" id="stage">
+      <!-- actors injected -->
+      <div id="token"></div>
+      <div id="token2"></div>
+    </div>
+
+    <div class="panel">
+      <div class="ptitle" id="ptitle"></div>
+      <div class="stepn" id="stepn"></div>
+      <div class="desc" id="desc"></div>
+      <div class="bar"><div id="barfill"></div></div>
+      <div class="ctrls">
+        <button id="prev">◀ 上一步</button>
+        <button id="play" class="play">▶ 播放</button>
+        <button id="next">下一步 ▶</button>
+        <button id="reset">↻ 重設</button>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:#fbbf24"></i>請求/資料</span>
+        <span><i class="dot" style="background:#a78bfa"></i>並發請求 B</span>
+        <span><i class="dot" style="background:#22c55e"></i>處理中</span>
+        <span><i class="dot" style="background:#ef4444"></i>錯誤</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ---- 角色座標（百分比定位） ----
+const ACTORS = {
+  user:     {ico:'🧑',  nm:'使用者/管理員', meta:'瀏覽器', x:2,  y:42},
+  frontend: {ico:'🖥️', nm:'前端頁面',       meta:'fetch',  x:20, y:42},
+  backend:  {ico:'⚙️',  nm:'後端 API',       meta:'Express + better-auth', x:40, y:42},
+  email:    {ico:'✉️',  nm:'Email 服務',     meta:'Nodemailer', x:40, y:4},
+  t_user:   {ico:'🗄️', nm:'user',           meta:'', x:74, y:2,  db:true},
+  t_account:{ico:'🗄️', nm:'account',        meta:'', x:74, y:26, db:true},
+  t_member: {ico:'🗄️', nm:'clinic_members', meta:'', x:74, y:50, db:true},
+  t_invite: {ico:'🗄️', nm:'invitations',    meta:'', x:74, y:74, db:true},
+};
+
+// ---- 流程定義 ----
+// step: {text, from, to, label, hl:[], db:{table,action:'insert|update|query|delete',key,text}, err, t2:{from,to,label}}
+const FLOWS = {
+  send: {
+    title:'① Email 邀請 — 發送',
+    steps:[
+      {text:'管理員在前端填寫受邀者 <code>email</code>、診所、角色，按下送出。', from:'user', to:'frontend', label:'email, clinicId, role'},
+      {text:'前端送出 <code>POST /api/invitations</code> 到後端。', from:'frontend', to:'backend', label:'POST /api/invitations'},
+      {text:'後端先查 <code>clinic_members</code> 確認管理員有權限（caipa_admin / clinic_admin）。', from:'backend', to:'t_member', label:'查權限', db:{table:'t_member',action:'query'}},
+      {text:'建立一筆 <code>clinic_members</code> slot：<code>user_id=null</code>、<code>status=pending</code>、<code>invited_email</code> 記下 email。此時 email 第一次被記錄，但<b>還沒有 user 帳號</b>。', from:'backend', to:'t_member', label:'INSERT slot', db:{table:'t_member',action:'insert',key:'slotA',text:'user_id=null · pending · invited=X'}},
+      {text:'建立 <code>invitations</code> 記錄：產生 64 字元 <code>token</code>、<code>status=pending</code>、72 小時後過期。', from:'backend', to:'t_invite', label:'INSERT token', db:{table:'t_invite',action:'insert',key:'inv1',text:'token-1 · pending · 72h'}},
+      {text:'後端透過 Nodemailer 寄出含邀請連結的信件。', from:'backend', to:'email', label:'寄送邀請信', hl:['email']},
+      {text:'回傳 <code>201 Invitation sent</code>。<span class="ok">user 表全程未被觸碰 — 未接受的邀請不會污染帳號池。</span>', from:'backend', to:'frontend', label:'201 OK'},
+    ]
+  },
+  accept: {
+    title:'② Email 邀請 — 接受',
+    pre:{t_member:[{key:'slotA',text:'user_id=null · pending · invited=X'}], t_invite:[{key:'inv1',text:'token-1 · pending · 72h'}]},
+    steps:[
+      {text:'受邀者點擊信中連結，前端讀出 URL 的 <code>token</code>，呼叫 <code>GET /api/invitations/:token</code>。', from:'frontend', to:'backend', label:'GET /invitations/token-1'},
+      {text:'後端查 <code>invitations</code> 驗證 token：存在、<code>pending</code>、未過期 → 回傳邀請資訊。', from:'backend', to:'t_invite', label:'驗證 token', db:{table:'t_invite',action:'query'}},
+      {text:'受邀者填寫 <code>name</code> + <code>password</code>，送出 <code>POST /api/invitations/:token/accept</code>。', from:'user', to:'backend', label:'accept + name,password'},
+      {text:'後端用 <code>invited_email</code> 查 <code>user</code> 表 → 查無此人（<code>null</code>）。', from:'backend', to:'t_user', label:'findUnique(email)→null', db:{table:'t_user',action:'query'}},
+      {text:'呼叫 <code>signUpEmail</code> 建立 <code>user</code> 帳號。<b>user.email 在此首次寫入。</b>', from:'backend', to:'t_user', label:'INSERT user', db:{table:'t_user',action:'insert',key:'u1',text:'id=u1 · email=X · name'}},
+      {text:'同時在 <code>account</code> 表寫入雜湊後的密碼（credential）。', from:'backend', to:'t_account', label:'INSERT password', db:{table:'t_account',action:'insert',key:'a1',text:'userId=u1 · credential · argon2'}},
+      {text:'強制設定 <code>emailVerified=true</code>（邀請信本身已驗證身份）。', from:'backend', to:'t_user', label:'emailVerified=true', db:{table:'t_user',action:'update',key:'u1',text:'id=u1 · email=X · verified✓'}},
+      {text:'把 slot 綁定到新帳號：<code>user_id=u1</code>、<code>status=active</code>。', from:'backend', to:'t_member', label:'UPDATE slot', db:{table:'t_member',action:'update',key:'slotA',text:'user_id=u1 · active'}},
+      {text:'標記邀請已用：<code>invitations.status=accepted</code>。<span class="ok">完成。</span>', from:'backend', to:'t_invite', label:'status=accepted', db:{table:'t_invite',action:'update',key:'inv1',text:'token-1 · accepted'}},
+    ]
+  },
+  username: {
+    title:'③ Username 帳號建立（無 Email）',
+    steps:[
+      {text:'平台管理員填 <code>username</code>、<code>name</code>、<code>password</code>，送出 <code>POST /api/users</code>。', from:'user', to:'backend', label:'POST /api/users'},
+      {text:'中介層檢查：<code>requireAuth</code> + <code>isPlatformAdmin</code>（查 clinic_members 確認 caipa_admin）。', from:'backend', to:'t_member', label:'isPlatformAdmin', db:{table:'t_member',action:'query'}},
+      {text:'檢查 <code>username</code> 是否已被使用 → 沒有才繼續。', from:'backend', to:'t_user', label:'username 唯一?', db:{table:'t_user',action:'query'}},
+      {text:'呼叫 <code>signUpUsername</code> 建立 <code>user</code>：有 username、<b><code>email=null</code></b>。', from:'backend', to:'t_user', label:'INSERT user', db:{table:'t_user',action:'insert',key:'u2',text:'id=u2 · email=null · user=dr_chen'}},
+      {text:'在 <code>account</code> 表寫入雜湊密碼。', from:'backend', to:'t_account', label:'INSERT password', db:{table:'t_account',action:'insert',key:'a2',text:'userId=u2 · credential'}},
+      {text:'回 <code>201</code>。管理員再線下把 username + 初始密碼告知使用者。<span class="warn">此帳號無 email，無法自助重設密碼。</span>', from:'backend', to:'user', label:'201 userId'},
+    ]
+  },
+  login: {
+    title:'④ 登入（Email 或 Username 混合）',
+    pre:{t_user:[{key:'u1',text:'id=u1 · email=X · verified✓'},{key:'u2',text:'id=u2 · email=null · user=dr_chen'}], t_account:[{key:'a1',text:'userId=u1 · credential'},{key:'a2',text:'userId=u2 · credential'}]},
+    steps:[
+      {text:'使用者在登入頁輸入 identifier + 密碼。前端用 <code>identifier.includes("@")</code> 判斷型別。', from:'user', to:'frontend', label:'identifier, password'},
+      {text:'<b>含 @</b> → <code>POST /api/auth/sign-in/email</code>；<b>不含 @</b> → <code>.../sign-in/username</code>。', from:'frontend', to:'backend', label:'sign-in/email 或 /username'},
+      {text:'後端依 email 或 username 找出對應的 <code>account</code>，比對雜湊密碼。', from:'backend', to:'t_account', label:'驗證密碼', db:{table:'t_account',action:'query'}},
+      {text:'email 帳號需 <code>emailVerified=true</code> 才放行；username 帳號不受此限。', from:'backend', to:'t_user', label:'emailVerified?', db:{table:'t_user',action:'query'}},
+      {text:'建立 Session（寫入 cookie）。<span class="ok">登入成功 → dashboard。</span>', from:'backend', to:'user', label:'Set-Cookie session'},
+    ]
+  },
+  race: {
+    title:'⑤ Race Condition（同 email 並發接受）',
+    pre:{t_member:[{key:'sA',text:'診所A slot · pending · invited=X'},{key:'sB',text:'診所B slot · pending · invited=X'}], t_invite:[{key:'i1',text:'token-1 · pending'},{key:'i2',text:'token-2 · pending'}]},
+    steps:[
+      {text:'同一個 email <code>X</code> 有 <b>兩份 pending 邀請</b>（診所 A 的 token-1、診所 B 的 token-2）。受邀者在兩個分頁<b>幾乎同時</b>按下接受。', from:'user', to:'backend', label:'accept token-1', t2:{from:'user', to:'backend', label:'accept token-2'}},
+      {text:'兩個請求都查 <code>user</code> 表 → 因為彼此都還沒寫入，<b>兩邊都拿到 null</b>。', from:'backend', to:'t_user', label:'A: findUnique→null', t2:{from:'backend', to:'t_user', label:'B: findUnique→null'}, db:{table:'t_user',action:'query'}},
+      {text:'請求 A 先 <code>signUpEmail</code> → 成功建立 user。', from:'backend', to:'t_user', label:'A: INSERT user ✓', db:{table:'t_user',action:'insert',key:'u1',text:'id=u1 · email=X'}},
+      {text:'請求 B 接著 <code>signUpEmail</code> → <code>email UNIQUE</code> 衝突 → 未處理例外。', from:'backend', to:'t_user', label:'B: INSERT → 衝突', err:true, db:{table:'t_user',action:'flash',key:'u1'}},
+      {text:'<span class="warn">請求 B 回傳 500，使用者看到錯誤畫面。</span>資料未損壞（UNIQUE 兜底），但體驗不佳。', from:'t_user', to:'backend', label:'💥 500', err:true},
+      {text:'<span class="ok">修法：</span>把 <code>signUpEmail</code> 包進 <code>try/catch</code>，捕捉到衝突就 fallthrough 去查既有 user。觸發條件很窄（同 email 兩邀請 + 毫秒級並發），但修補成本低。', from:'backend', to:'user', label:'try/catch fallthrough', hl:['backend']},
+    ]
+  },
+};
+
+// ---- 渲染角色 ----
+const stage = document.getElementById('stage');
+const actorEls = {};
+for(const [k,a] of Object.entries(ACTORS)){
+  const el = document.createElement('div');
+  el.className = 'actor' + (a.db?' db':'');
+  el.style.left = a.x+'%'; el.style.top = a.y+'%';
+  el.innerHTML = `<div class="ico">${a.ico}</div><div class="nm">${a.nm}</div>`+
+    (a.db?`<div class="nm"><span></span><span class="cnt">0</span></div><div class="rows"></div>`
+        :`<div class="meta">${a.meta}</div>`);
+  stage.appendChild(el);
+  actorEls[k] = el;
+}
+
+const token = document.getElementById('token');
+const token2 = document.getElementById('token2');
+
+// ---- 狀態 ----
+let curFlow='send', idx=-1, playing=false, timer=null;
+let db = {};
+
+function center(key){
+  const el = actorEls[key];
+  return {x: el.offsetLeft + el.offsetWidth/2, y: el.offsetTop + el.offsetHeight/2};
+}
+
+function resetDB(){
+  db = {t_user:[],t_account:[],t_member:[],t_invite:[]};
+  const pre = FLOWS[curFlow].pre || {};
+  for(const [t,rows] of Object.entries(pre)) db[t] = rows.map(r=>({...r}));
+  renderDB();
+}
+
+function renderDB(flashKey){
+  for(const t of ['t_user','t_account','t_member','t_invite']){
+    const el = actorEls[t];
+    el.querySelector('.cnt').textContent = db[t].length;
+    const box = el.querySelector('.rows');
+    box.innerHTML='';
+    for(const r of db[t]){
+      const d=document.createElement('div');
+      d.className='row'+(r.del?' del':'')+(flashKey&&r.key===flashKey?' flash':'');
+      d.textContent=r.text;
+      box.appendChild(d);
+    }
+  }
+}
+
+function applyDB(eff){
+  if(!eff) return;
+  const arr = db[eff.table];
+  if(eff.action==='insert'){ arr.push({key:eff.key,text:eff.text}); renderDB(eff.key); }
+  else if(eff.action==='update'){ const r=arr.find(x=>x.key===eff.key); if(r)r.text=eff.text; renderDB(eff.key); }
+  else if(eff.action==='delete'){ const r=arr.find(x=>x.key===eff.key); if(r)r.del=true; renderDB(eff.key); }
+  else if(eff.action==='flash'){ renderDB(eff.key); }
+  else { renderDB(); } // query
+}
+
+function flyToken(tok, from, to, label, err){
+  const a=center(from), b=center(to);
+  tok.textContent=label; tok.classList.toggle('err',!!err);
+  tok.style.transition='none'; tok.style.left=a.x+'px'; tok.style.top=a.y+'px'; tok.style.opacity='0';
+  void tok.offsetWidth;
+  tok.style.transition='left .8s cubic-bezier(.4,0,.2,1),top .8s cubic-bezier(.4,0,.2,1),opacity .3s';
+  requestAnimationFrame(()=>{ tok.style.opacity='1'; tok.style.left=b.x+'px'; tok.style.top=b.y+'px'; });
+}
+
+function clearHL(){ Object.values(actorEls).forEach(e=>e.classList.remove('hl','act','err')); }
+
+// 重播至某步（DB 即時套用，僅動畫當前步）
+function gotoStep(i){
+  resetDB();
+  for(let s=0;s<=i;s++) applyDB(FLOWS[curFlow].steps[s].db);
+  idx=i;
+  const step = FLOWS[curFlow].steps[i];
+  clearHL();
+  if(step.from) actorEls[step.from].classList.add('act');
+  if(step.to) actorEls[step.to].classList.add(step.err?'err':'hl');
+  (step.hl||[]).forEach(k=>actorEls[k].classList.add('hl'));
+  if(step.from&&step.to) flyToken(token, step.from, step.to, step.label, step.err);
+  if(step.t2){ flyToken(token2, step.t2.from, step.t2.to, step.t2.label, step.err); }
+  else { token2.style.opacity='0'; }
+  // 文案
+  document.getElementById('desc').innerHTML = step.text;
+  document.getElementById('stepn').textContent = `步驟 ${i+1} / ${FLOWS[curFlow].steps.length}`;
+  document.getElementById('barfill').style.width = ((i+1)/FLOWS[curFlow].steps.length*100)+'%';
+  document.getElementById('prev').disabled = i<=0;
+  document.getElementById('next').disabled = i>=FLOWS[curFlow].steps.length-1;
+}
+
+function loadFlow(key){
+  curFlow=key; idx=-1; stopPlay();
+  document.getElementById('ptitle').textContent = FLOWS[key].title;
+  [...document.querySelectorAll('.tab')].forEach(t=>t.classList.toggle('active',t.dataset.k===key));
+  resetDB(); clearHL(); token.style.opacity='0'; token2.style.opacity='0';
+  document.getElementById('desc').innerHTML='按「播放」或「下一步」開始。';
+  document.getElementById('stepn').textContent='';
+  document.getElementById('barfill').style.width='0';
+  document.getElementById('prev').disabled=true;
+  document.getElementById('next').disabled=false;
+}
+
+// ---- 控制 ----
+function next(){ if(idx<FLOWS[curFlow].steps.length-1) gotoStep(idx+1); else stopPlay(); }
+function prev(){ if(idx>0) gotoStep(idx-1); }
+function stopPlay(){ playing=false; clearInterval(timer); document.getElementById('play').textContent='▶ 播放'; }
+function play(){
+  if(playing){ stopPlay(); return; }
+  if(idx>=FLOWS[curFlow].steps.length-1) gotoStep(0); else next();
+  playing=true; document.getElementById('play').textContent='⏸ 暫停';
+  timer=setInterval(()=>{ if(idx>=FLOWS[curFlow].steps.length-1){ stopPlay(); } else next(); }, 2600);
+}
+
+document.getElementById('next').onclick=()=>{stopPlay();next();};
+document.getElementById('prev').onclick=()=>{stopPlay();prev();};
+document.getElementById('play').onclick=play;
+document.getElementById('reset').onclick=()=>loadFlow(curFlow);
+
+// ---- 分頁 ----
+const tabsEl=document.getElementById('tabs');
+for(const [k,f] of Object.entries(FLOWS)){
+  const b=document.createElement('div'); b.className='tab'; b.dataset.k=k; b.textContent=f.title;
+  b.onclick=()=>loadFlow(k); tabsEl.appendChild(b);
+}
+
+loadFlow('send');
+window.addEventListener('resize',()=>{ if(idx>=0) gotoStep(idx); });
+</script>
+</body>
+</html>

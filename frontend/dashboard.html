@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>首頁</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #f3f4f6; margin: 0; min-height: 100vh; }
+    header { background: white; border-bottom: 1px solid #e5e7eb; padding: .75rem 1.5rem; display: flex; align-items: center; justify-content: space-between; }
+    header h2 { margin: 0; font-size: 1rem; color: #111; }
+    .user-info { font-size: .875rem; color: #6b7280; display: flex; align-items: center; gap: 1rem; }
+    .logout-btn { padding: .375rem .875rem; background: none; border: 1px solid #d1d5db; border-radius: 6px; font-size: .875rem; cursor: pointer; color: #374151; }
+    .logout-btn:hover { background: #f9fafb; }
+    main { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    section { background: white; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.08); padding: 1.5rem; margin-bottom: 1.5rem; }
+    h3 { margin: 0 0 1rem; font-size: 1.125rem; }
+    .badge { display: inline-block; padding: .125rem .5rem; border-radius: 9999px; font-size: .75rem; font-weight: 600; }
+    .badge-admin { background: #dbeafe; color: #1d4ed8; }
+    .badge-doctor { background: #dcfce7; color: #15803d; }
+    .badge-platform { background: #fef3c7; color: #92400e; }
+    table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+    th { text-align: left; padding: .5rem .75rem; color: #6b7280; font-weight: 500; border-bottom: 1px solid #e5e7eb; }
+    td { padding: .625rem .75rem; border-bottom: 1px solid #f3f4f6; }
+    tr:last-child td { border-bottom: none; }
+    .btn { padding: .375rem .875rem; border-radius: 6px; font-size: .875rem; font-weight: 500; cursor: pointer; border: none; }
+    .btn-primary { background: #2563eb; color: white; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-outline { background: none; border: 1px solid #d1d5db; color: #374151; }
+    .btn-outline:hover { background: #f9fafb; }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+    input[type="email"], input[type="text"] { padding: .5rem .75rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: .875rem; }
+    input:focus { outline: none; border-color: #2563eb; }
+    .inline-form { display: flex; gap: .5rem; margin-top: .75rem; }
+    .inline-form input { flex: 1; }
+    .msg { font-size: .875rem; margin-top: .5rem; padding: .375rem .75rem; border-radius: 6px; }
+    .error { color: #dc2626; background: #fef2f2; }
+    .success { color: #16a34a; background: #f0fdf4; }
+    .empty { color: #9ca3af; font-size: .875rem; }
+    .clinic-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    #loading { text-align: center; color: #6b7280; padding: 4rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>診所管理平台</h2>
+    <div class="user-info">
+      <span id="userName"></span>
+      <button class="logout-btn" onclick="logout()">登出</button>
+    </div>
+  </header>
+  <main>
+    <div id="loading">載入中...</div>
+    <div id="app" hidden></div>
+  </main>
+
+  <script>
+    const API = 'http://localhost:3000'
+    let me = null
+
+    async function init() {
+      const res = await fetch(`${API}/api/me`, { credentials: 'include' })
+      if (!res.ok) { location.href = 'login.html'; return }
+      me = await res.json()
+
+      document.getElementById('userName').textContent = me.name
+      document.getElementById('loading').hidden = true
+      document.getElementById('app').hidden = false
+
+      if (me.isPlatformAdmin) renderPlatformAdmin()
+      else renderUser()
+    }
+
+    // ── 平台管理員介面 ──────────────────────────────────────────
+    function renderPlatformAdmin() {
+      const app = document.getElementById('app')
+      app.innerHTML = `
+        <section>
+          <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:1rem">
+            <h3 style="margin:0">診所管理</h3>
+            <span class="badge badge-platform">平台管理員</span>
+          </div>
+
+          <form id="createClinicForm" style="display:flex;gap:.5rem;margin-bottom:1rem">
+            <input type="text" id="clinicName" placeholder="新診所名稱" required style="flex:1">
+            <button type="submit" class="btn btn-primary" id="createClinicBtn">新增診所</button>
+          </form>
+          <div id="createClinicMsg" class="msg" hidden></div>
+
+          <div id="clinicList"><p class="empty">載入診所清單...</p></div>
+        </section>
+      `
+      document.getElementById('createClinicForm').addEventListener('submit', createClinic)
+      loadClinics()
+    }
+
+    async function loadClinics() {
+      const res = await fetch(`${API}/api/clinics`, { credentials: 'include' })
+      const clinics = await res.json()
+      const el = document.getElementById('clinicList')
+      if (!clinics.length) { el.innerHTML = '<p class="empty">尚無診所。</p>'; return }
+
+      el.innerHTML = `
+        <table>
+          <thead><tr><th>診所名稱</th><th>建立時間</th><th>操作</th></tr></thead>
+          <tbody>${clinics.map(c => `
+            <tr>
+              <td>${esc(c.name)}</td>
+              <td>${new Date(c.created_at).toLocaleDateString('zh-TW')}</td>
+              <td>
+                <button class="btn btn-outline" onclick="inviteClinicAdmin('${c.id}','${esc(c.name)}')">邀請管理員</button>
+              </td>
+            </tr>
+          `).join('')}</tbody>
+        </table>
+      `
+    }
+
+    async function createClinic(e) {
+      e.preventDefault()
+      const btn = document.getElementById('createClinicBtn')
+      btn.disabled = true
+      try {
+        const res = await fetch(`${API}/api/clinics`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ name: document.getElementById('clinicName').value }),
+        })
+        const data = await res.json()
+        if (!res.ok) { showFormMsg('createClinicMsg', data.error ?? '建立失敗', 'error'); return }
+        document.getElementById('clinicName').value = ''
+        showFormMsg('createClinicMsg', '診所已建立', 'success')
+        loadClinics()
+      } finally {
+        btn.disabled = false
+      }
+    }
+
+    function inviteClinicAdmin(clinicId, clinicName) {
+      const email = prompt(`邀請診所管理員至「${clinicName}」\n輸入對方 Email：`)
+      if (!email) return
+      fetch(`${API}/api/invitations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email, role: 'clinic_admin', clinicId }),
+      }).then(r => r.json()).then(d => {
+        alert(d.error ?? d.message ?? '邀請已寄出')
+      })
+    }
+
+    // ── 診所管理員 / 醫師介面 ───────────────────────────────────
+    function renderUser() {
+      const app = document.getElementById('app')
+      if (!me.clinics.length) {
+        app.innerHTML = '<section><p class="empty">您目前不屬於任何診所。</p></section>'
+        return
+      }
+
+      app.innerHTML = me.clinics.map(c => `
+        <section id="clinic-${c.id}">
+          <div class="clinic-header">
+            <div style="display:flex;align-items:center;gap:.5rem">
+              <h3 style="margin:0">${esc(c.name)}</h3>
+              <span class="badge ${c.role === 'clinic_admin' ? 'badge-admin' : 'badge-doctor'}">
+                ${c.role === 'clinic_admin' ? '診所管理員' : '醫師'}
+              </span>
+            </div>
+            ${c.role === 'clinic_admin' ? `<a href="invite.html?clinicId=${c.id}&clinicName=${encodeURIComponent(c.name)}" class="btn btn-primary" style="text-decoration:none">邀請醫師</a>` : ''}
+          </div>
+          ${c.role === 'clinic_admin' ? `<div id="members-${c.id}"><p class="empty">載入成員中...</p></div>` : ''}
+        </section>
+      `).join('')
+
+      me.clinics.filter(c => c.role === 'clinic_admin').forEach(c => loadMembers(c.id))
+    }
+
+    async function loadMembers(clinicId) {
+      const res = await fetch(`${API}/api/clinics/${clinicId}/members`, { credentials: 'include' })
+      if (!res.ok) return
+      const members = await res.json()
+      const el = document.getElementById(`members-${clinicId}`)
+      if (!members.length) { el.innerHTML = '<p class="empty">尚無成員。</p>'; return }
+      el.innerHTML = `
+        <table>
+          <thead><tr><th>姓名</th><th>Email</th><th>角色</th><th>加入時間</th></tr></thead>
+          <tbody>${members.map(m => `
+            <tr>
+              <td>${esc(m.user.name)}</td>
+              <td>${esc(m.user.email)}</td>
+              <td><span class="badge ${m.role === 'clinic_admin' ? 'badge-admin' : 'badge-doctor'}">${m.role === 'clinic_admin' ? '管理員' : '醫師'}</span></td>
+              <td>${new Date(m.joined_at).toLocaleDateString('zh-TW')}</td>
+            </tr>
+          `).join('')}</tbody>
+        </table>
+      `
+    }
+
+    // ── 工具函式 ────────────────────────────────────────────────
+    async function logout() {
+      await fetch(`${API}/api/auth/sign-out`, { method: 'POST', credentials: 'include' })
+      location.href = 'login.html'
+    }
+
+    function showFormMsg(id, text, type) {
+      const el = document.getElementById(id)
+      el.textContent = text
+      el.className = `msg ${type}`
+      el.hidden = false
+    }
+
+    function esc(str) {
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+    }
+
+    init()
+  </script>
+</body>
+</html>

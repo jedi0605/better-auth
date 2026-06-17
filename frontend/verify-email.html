@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Email 驗證</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #f3f4f6; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+    .card { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); width: 100%; max-width: 400px; text-align: center; }
+    .icon { font-size: 3rem; margin-bottom: 1rem; }
+    h1 { margin: 0 0 .75rem; font-size: 1.5rem; }
+    p { color: #6b7280; margin: 0 0 1.5rem; }
+    a { display: inline-block; padding: .625rem 1.5rem; background: #2563eb; color: white; border-radius: 6px; text-decoration: none; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon" id="icon">⏳</div>
+    <h1 id="title">驗證中...</h1>
+    <p id="msg"></p>
+    <div id="action" hidden><a href="dashboard.html">前往首頁</a></div>
+  </div>
+  <script>
+    const API = 'http://localhost:3000'
+
+    async function init() {
+      const res = await fetch(`${API}/api/auth/session`, { credentials: 'include' })
+      const data = await res.json()
+      if (data.user) {
+        document.getElementById('icon').textContent = '✅'
+        document.getElementById('title').textContent = 'Email 驗證成功'
+        document.getElementById('msg').textContent = '您的帳號已啟用，正在跳轉...'
+        setTimeout(() => location.href = 'dashboard.html', 1500)
+      } else {
+        document.getElementById('icon').textContent = '✉️'
+        document.getElementById('title').textContent = 'Email 已驗證'
+        document.getElementById('msg').textContent = '請登入以繼續使用。'
+        document.getElementById('action').hidden = false
+        document.querySelector('#action a').href = 'login.html'
+        document.querySelector('#action a').textContent = '前往登入'
+      }
+    }
+
+    init()
+  </script>
+</body>
+</html>
