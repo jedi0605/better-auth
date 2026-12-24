@@ -7,9 +7,9 @@
 <body>
   <script>
     const API = 'http://localhost:3000'
-    fetch(`${API}/api/auth/session`, { credentials: 'include' })
+    fetch(`${API}/api/auth/get-session`, { credentials: 'include' })
       .then(r => r.json())
-      .then(d => { location.href = d.user ? 'dashboard.html' : 'login.html' })
+      .then(d => { location.href = d?.user ? 'dashboard.html' : 'login.html' })
       .catch(() => { location.href = 'login.html' })
   </script>
 </body>

@@ -4,13 +4,13 @@ import { auth } from '../auth.js'
 import { requireAuth } from '../middleware/requireAuth.js'
 import { prisma } from '../db.js'
 import { sendClinicAdminInvitation, sendDoctorInvitation } from '../email.js'
+import { PLATFORM_ADMIN_ROLE, PLATFORM_CLINIC_ID } from '../constants.js'
 
-const CAIPA_CLINIC_ID = '1'
 const router = Router()
 
 // POST /api/invitations
-// 情境 A（slot 已存在）: { clinicMemberId, email }
-// 情境 B（全新邀請）:    { clinicId, providerId, email, role }
+// Scenario A (slot already exists): { clinicMemberId, email }
+// Scenario B (new invitation):      { clinicId, providerId, email, role }
 router.post('/api/invitations', requireAuth, async (req, res) => {
   const body = req.body as {
     clinicMemberId?: string
@@ -28,7 +28,7 @@ router.post('/api/invitations', requireAuth, async (req, res) => {
   let clinicMemberId: string
 
   if (body.clinicMemberId) {
-    // 情境 A：slot 已存在
+    // Scenario A: slot already exists
     const slot = await prisma.clinic_members.findUnique({
       where: { id: body.clinicMemberId },
       include: { clinics: true },
@@ -39,11 +39,11 @@ router.post('/api/invitations', requireAuth, async (req, res) => {
       return
     }
 
-    // 確認 Admin 有權限管理此診所
+    // Confirm the admin can manage this clinic
     const isAdmin =
-      slot.clinic_id === CAIPA_CLINIC_ID
+      slot.clinic_id === PLATFORM_CLINIC_ID
         ? await prisma.clinic_members.findFirst({
-            where: { user_id: req.user.id, clinic_id: CAIPA_CLINIC_ID, role: 'caipa_admin', status: 'active' },
+            where: { user_id: req.user.id, clinic_id: PLATFORM_CLINIC_ID, role: PLATFORM_ADMIN_ROLE, status: 'active' },
           })
         : await prisma.clinic_members.findFirst({
             where: { user_id: req.user.id, clinic_id: slot.clinic_id, role: 'clinic_admin', status: 'active' },
@@ -84,7 +84,7 @@ router.post('/api/invitations', requireAuth, async (req, res) => {
       await sendDoctorInvitation(body.email, slot.clinics.name, req.user.name, acceptLink)
     }
   } else {
-    // 情境 B：全新邀請，同時建立 slot
+    // Scenario B: new invitation; create the slot at the same time
     const { clinicId, providerId, role } = body
 
     if (!clinicId || !role) {
@@ -96,9 +96,9 @@ router.post('/api/invitations', requireAuth, async (req, res) => {
       return
     }
 
-    // 確認 Admin 有權限
+    // Confirm the caller is a platform admin or clinic admin
     const isPlatformAdmin = await prisma.clinic_members.findFirst({
-      where: { user_id: req.user.id, clinic_id: CAIPA_CLINIC_ID, role: 'caipa_admin', status: 'active' },
+      where: { user_id: req.user.id, clinic_id: PLATFORM_CLINIC_ID, role: PLATFORM_ADMIN_ROLE, status: 'active' },
     })
     const isClinicAdmin = await prisma.clinic_members.findFirst({
       where: { user_id: req.user.id, clinic_id: clinicId, role: 'clinic_admin', status: 'active' },
@@ -109,7 +109,7 @@ router.post('/api/invitations', requireAuth, async (req, res) => {
       return
     }
 
-    // clinic_admin 邀請需要 platform admin 權限
+    // Inviting a clinic_admin requires platform-admin permission
     if (role === 'clinic_admin' && !isPlatformAdmin) {
       res.status(403).json({ error: 'Only platform admins can invite clinic admins' })
       return
@@ -269,7 +269,7 @@ router.post('/api/invitations/:token/accept', async (req, res) => {
     return
   }
 
-  // 驗 email 吻合
+  // Require the signed-in or newly created user email to match the invitation
   if (user.email !== invitedEmail) {
     res.status(403).json({ error: 'Email does not match invitation' })
     return

@@ -7,7 +7,7 @@ import { isPlatformAdmin } from '../middleware/isPlatformAdmin.js'
 const router = Router()
 
 // POST /api/users
-// 平台管理員建立 username-only 帳號（無 email）
+// Platform admin creates a username-only account (no email)
 router.post('/api/users', requireAuth, isPlatformAdmin, async (req, res) => {
   const { username, name, password } = req.body as {
     username?: string
@@ -32,8 +32,17 @@ router.post('/api/users', requireAuth, isPlatformAdmin, async (req, res) => {
   }
 
   try {
-    const result = await auth.api.signUpUsername({
-      body: { username, name, password },
+    // better-auth's username plugin signs in by username, but account creation
+    // still goes through signUpEmail. Use a placeholder address, then clear it
+    // so the stored account remains username-only.
+    const placeholderEmail = `${username}@users.invalid`
+    const result = await auth.api.signUpEmail({
+      body: { email: placeholderEmail, username, name, password },
+    })
+
+    await prisma.user.update({
+      where: { id: result.user.id },
+      data: { email: null, emailVerified: true },
     })
 
     res.status(201).json({ message: 'User created', userId: result.user.id })

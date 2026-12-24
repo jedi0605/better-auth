@@ -1,6 +1,6 @@
--- SQLite 不支援 ALTER COLUMN，需重建 user 表才能讓 email 變成 nullable
--- 同時加入 username 欄位供 better-auth username plugin 使用
--- 執行後請跑: pnpm db:pull
+-- SQLite cannot ALTER COLUMN, so rebuild the user table to make email nullable
+-- and add a username column for the better-auth username plugin.
+-- After applying, run: pnpm db:pull
 
 PRAGMA foreign_keys=OFF;
 
