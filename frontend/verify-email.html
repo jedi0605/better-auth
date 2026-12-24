@@ -25,9 +25,9 @@
     const API = 'http://localhost:3000'
 
     async function init() {
-      const res = await fetch(`${API}/api/auth/session`, { credentials: 'include' })
+      const res = await fetch(`${API}/api/auth/get-session`, { credentials: 'include' })
       const data = await res.json()
-      if (data.user) {
+      if (data?.user) {
         document.getElementById('icon').textContent = '✅'
         document.getElementById('title').textContent = 'Email 驗證成功'
         document.getElementById('msg').textContent = '您的帳號已啟用，正在跳轉...'

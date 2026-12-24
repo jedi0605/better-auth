@@ -15,8 +15,8 @@ export async function sendVerificationEmail(to: string, link: string) {
   await transporter.sendMail({
     from: FROM,
     to,
-    subject: '請驗證您的 Email',
-    html: `<p>請點擊以下連結驗證您的帳號：</p><p><a href="${link}">${link}</a></p>`,
+    subject: 'Verify your email',
+    html: `<p>Click the link below to verify your account:</p><p><a href="${link}">${link}</a></p>`,
   })
 }
 
@@ -25,8 +25,8 @@ export async function sendPasswordResetEmail(to: string, link: string) {
   await transporter.sendMail({
     from: FROM,
     to,
-    subject: '重設您的密碼',
-    html: `<p>請點擊以下連結重設密碼（1 小時內有效）：</p><p><a href="${link}">${link}</a></p><p>若非您本人申請，請忽略此信。</p>`,
+    subject: 'Reset your password',
+    html: `<p>Click the link below to reset your password (valid for 1 hour):</p><p><a href="${link}">${link}</a></p><p>If you did not request this, you can ignore this email.</p>`,
   })
 }
 
@@ -39,8 +39,8 @@ export async function sendClinicAdminInvitation(
   await transporter.sendMail({
     from: FROM,
     to,
-    subject: `您已受邀成為 ${clinicName} 的管理員`,
-    html: `<p>${inviterName} 邀請您成為 <strong>${clinicName}</strong> 的診所管理員。</p><p><a href="${acceptLink}">接受邀請</a></p>`,
+    subject: `You have been invited to administer ${clinicName}`,
+    html: `<p>${inviterName} invited you to become a clinic admin for <strong>${clinicName}</strong>.</p><p><a href="${acceptLink}">Accept invitation</a></p>`,
   })
 }
 
@@ -53,8 +53,8 @@ export async function sendDoctorInvitation(
   await transporter.sendMail({
     from: FROM,
     to,
-    subject: `${inviterName} 邀請您加入 ${clinicName}`,
-    html: `<p>${inviterName} 邀請您加入 <strong>${clinicName}</strong>。</p><p><a href="${acceptLink}">接受邀請</a></p>`,
+    subject: `${inviterName} invited you to join ${clinicName}`,
+    html: `<p>${inviterName} invited you to join <strong>${clinicName}</strong>.</p><p><a href="${acceptLink}">Accept invitation</a></p>`,
   })
 }
 
@@ -62,7 +62,7 @@ export async function sendMfaOtp(to: string, code: string) {
   await transporter.sendMail({
     from: FROM,
     to,
-    subject: '您的登入驗證碼',
-    html: `<p>您的驗證碼為：</p><h2>${code}</h2><p>驗證碼將於 10 分鐘後失效。</p>`,
+    subject: 'Your login verification code',
+    html: `<p>Your verification code is:</p><h2>${code}</h2><p>This code expires in 10 minutes.</p>`,
   })
 }

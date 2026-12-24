@@ -72,13 +72,13 @@
         box.hidden = false
       }
 
-      const sessionRes = await fetch(`${API}/api/auth/session`, { credentials: 'include' })
+      const sessionRes = await fetch(`${API}/api/auth/get-session`, { credentials: 'include' })
       const sessionData = await sessionRes.json()
 
       document.getElementById('loading').hidden = true
       document.getElementById('content').hidden = false
 
-      if (sessionData.user) {
+      if (sessionData?.user) {
         document.getElementById('joinBtn').hidden = false
       } else {
         document.getElementById('newUserForm').hidden = false

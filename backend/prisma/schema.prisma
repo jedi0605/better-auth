@@ -83,7 +83,8 @@ model twoFactor {
 model user {
   id            String      @id
   name          String
-  email         String      @unique(map: "sqlite_autoindex_user_2")
+  email         String?     @unique(map: "sqlite_autoindex_user_2")
+  username      String?     @unique(map: "sqlite_autoindex_user_3")
   emailVerified Boolean     @default(false)
   image         String?
   createdAt     DateTime

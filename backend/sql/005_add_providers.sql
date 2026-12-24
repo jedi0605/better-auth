@@ -1,6 +1,6 @@
 PRAGMA foreign_keys = OFF;
 
--- 1. providers table（NPI 資料）
+-- 1. providers table (NPI records)
 CREATE TABLE IF NOT EXISTS "providers" (
   "id"         TEXT NOT NULL PRIMARY KEY,
   "npi"        TEXT NOT NULL UNIQUE,
@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS "providers" (
   "created_at" TEXT NOT NULL
 );
 
--- 2. 重建 clinic_members：user_id nullable、加 status、加 invited_email、加 provider_id
+-- 2. Rebuild clinic_members: nullable user_id, plus status, invited_email, and provider_id
 CREATE TABLE "clinic_members_new" (
   "id"             TEXT NOT NULL PRIMARY KEY,
   "clinic_id"      TEXT NOT NULL REFERENCES "clinics"("id"),
@@ -17,7 +17,7 @@ CREATE TABLE "clinic_members_new" (
   "invited_email"  TEXT,
   "status"         TEXT NOT NULL DEFAULT 'active'
                    CHECK("status" IN ('pending', 'active')),
-  "role"           TEXT NOT NULL CHECK("role" IN ('clinic_admin', 'provider', 'caipa_admin')),
+  "role"           TEXT NOT NULL CHECK("role" IN ('clinic_admin', 'provider', 'platform_admin')),
   "provider_id"    TEXT REFERENCES "providers"("id"),
   "specialty"      TEXT,
   "license_no"     TEXT,
@@ -30,7 +30,7 @@ INSERT INTO "clinic_members_new"(id, clinic_id, user_id, role, specialty, licens
 DROP TABLE "clinic_members";
 ALTER TABLE "clinic_members_new" RENAME TO "clinic_members";
 
--- 3. 重建 invitations：簡化為 token + clinic_member_id
+-- 3. Rebuild invitations: simplify to token + clinic_member_id
 CREATE TABLE "invitations_new" (
   "id"               TEXT NOT NULL PRIMARY KEY,
   "token"            TEXT NOT NULL UNIQUE,

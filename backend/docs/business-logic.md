@@ -1,185 +1,179 @@
-# 業務邏輯文件
+# Business Logic
 
-## 平台概覽
+## Platform overview
 
-這是一個診所管理平台，採**邀請制**。角色分為三層：
+This is an invitation-only, multi-tenant clinic platform. Roles are assigned through clinic membership, not through a column on the auth `user` table.
 
-| 角色 | 說明 |
-|------|------|
-| `caipa_admin` | 平台管理員，負責建立診所、邀請診所管理員 |
-| `clinic_admin` | 診所管理員，負責管理診所成員、邀請醫師 |
-| `provider` | 醫師 / Provider，擁有 NPI 號碼 |
-
----
-
-## 平台管理員識別方式
-
-平台管理員**不是**透過 BetterAuth 的 role 欄位標示，而是透過 `clinic_members` 表判斷：
-
-- 系統存在一個 sentinel 診所：**CAIPA Platform Clinic**（`id = '1'`）
-- 若某使用者在此診所的 `clinic_members` 中有 `role = 'caipa_admin'` 且 `status = 'active'`，即為平台管理員
-- `GET /api/me` 回傳的 `isPlatformAdmin: true` 即根據此邏輯產生
-
-**潛在風險：** 所有診所清單查詢需過濾掉 `clinic_id = '1'`，避免 CAIPA 診所被一般使用者看見。
+| Role | Description |
+|------|-------------|
+| `platform_admin` | Platform administrator. Creates clinics and invites clinic admins. |
+| `clinic_admin` | Clinic administrator. Manages clinic members and invites providers. |
+| `provider` | Clinician / provider with an NPI number. |
 
 ---
 
-## 資料模型
+## How platform admins are identified
 
-### `providers`（NPI 資料）
+Platform admin status is **not** stored on the Better Auth user record. It is derived from `clinic_members`:
 
-| 欄位 | 型別 | 說明 |
-|------|------|------|
+- The system keeps a sentinel clinic: **Platform Clinic** (`id = '1'`).
+- A user is a platform admin when they have an **active** membership on that clinic with `role = 'platform_admin'`.
+- `GET /api/me` returns `isPlatformAdmin: true` from this check.
+
+Clinic list queries must exclude `clinic_id = '1'` so the sentinel clinic is not shown as a tenant clinic.
+
+---
+
+## Data model
+
+### `providers` (NPI records)
+
+| Column | Type | Description |
+|--------|------|-------------|
 | `id` | TEXT PK | UUID |
-| `npi` | TEXT UNIQUE | 10 位 National Provider Identifier |
-| `name` | TEXT | 醫師姓名 |
-| `specialty` | TEXT? | 專科（選填） |
+| `npi` | TEXT UNIQUE | 10-digit National Provider Identifier |
+| `name` | TEXT | Provider name |
+| `specialty` | TEXT? | Optional specialty |
 | `created_at` | TEXT | ISO 8601 |
 
-Provider 是**獨立於診所**的實體，同一個 NPI 可在多個診所執業（透過多筆 `clinic_members` 關聯）。
+A provider is independent of any single clinic. The same NPI can practice at multiple clinics through multiple `clinic_members` rows.
 
-### `clinic_members`（診所成員關係）
+### `clinic_members` (clinic membership)
 
-| 欄位 | 型別 | 說明 |
-|------|------|------|
+| Column | Type | Description |
+|--------|------|-------------|
 | `id` | TEXT PK | UUID |
-| `clinic_id` | TEXT FK | 所屬診所 |
-| `user_id` | TEXT? | BetterAuth user id，帳號開通前為 NULL |
-| `invited_email` | TEXT? | 被邀請的 email，用於接受邀請時驗證 |
+| `clinic_id` | TEXT FK | Clinic |
+| `user_id` | TEXT? | Better Auth user id; `NULL` until the account is activated |
+| `invited_email` | TEXT? | Email used when accepting an invitation |
 | `status` | TEXT | `'pending'` \| `'active'` |
-| `role` | TEXT | `'clinic_admin'` \| `'provider'` \| `'caipa_admin'` |
-| `provider_id` | TEXT? FK | 關聯的 NPI 資料（provider 角色才有） |
-| `specialty` | TEXT? | 診所內專科覆寫（選填） |
-| `license_no` | TEXT? | 執照號碼（選填） |
+| `role` | TEXT | `'clinic_admin'` \| `'provider'` \| `'platform_admin'` |
+| `provider_id` | TEXT? FK | Linked NPI record (provider role only) |
+| `specialty` | TEXT? | Optional clinic-level specialty override |
+| `license_no` | TEXT? | Optional license number |
 | `joined_at` | TEXT | ISO 8601 |
 
-**重要：** `status = 'active'` 的記錄才被視為有效成員。所有授權 middleware 必須加上此條件。
+Only rows with `status = 'active'` count as memberships. Authorization middleware must include this condition.
 
-### `invitations`（邀請 token）
+### `invitations` (invitation tokens)
 
-| 欄位 | 型別 | 說明 |
-|------|------|------|
+| Column | Type | Description |
+|--------|------|-------------|
 | `id` | TEXT PK | UUID |
-| `token` | TEXT UNIQUE | 隨機 32 bytes hex |
-| `clinic_member_id` | TEXT FK | 對應的 clinic_member slot |
-| `invited_by` | TEXT | 發送邀請者的 user id |
+| `token` | TEXT UNIQUE | Random 32-byte hex string |
+| `clinic_member_id` | TEXT FK | Matching clinic-member slot |
+| `invited_by` | TEXT | User id of the inviter |
 | `status` | TEXT | `'pending'` \| `'accepted'` \| `'expired'` |
-| `expires_at` | TEXT | ISO 8601（建立後 72 小時） |
+| `expires_at` | TEXT | ISO 8601 (72 hours after creation) |
 | `created_at` | TEXT | ISO 8601 |
 
 ---
 
-## Provider 邀請流程
+## Provider invitation flow
 
-### 前提：Pending Slot 概念
+### Pending slots
 
-系統中的 `clinic_member` 記錄**不一定**對應到一個已開通的帳號。可以存在 `user_id = NULL, status = 'pending'` 的記錄，代表一個「等待填入的位置」。
+A `clinic_members` row does not always correspond to an activated account. A row with `user_id = NULL` and `status = 'pending'` is an open slot.
 
-這些 pending slots 有兩種來源：
-1. **平台初始化匯入**：系統啟動時批次建立（含 Clinic + NPI），等待日後邀請啟用
-2. **邀請時當場建立**：Admin 在邀請流程中選角色、選 NPI，後端即時建立
+Pending slots come from two sources:
 
----
+1. **Initialization import**: clinics and NPIs are created in bulk, then invited later.
+2. **Invite-time creation**: an admin chooses a role and NPI, and the backend creates the slot immediately.
 
-### 情境 A：從現有 Pending Slot 邀請
+### Scenario A: invite from an existing pending slot
 
-適用於：系統初始化時已預先匯入診所成員資料（含 NPI），需要逐一發送邀請啟用帳號。
+Used when clinic membership data (including NPI) was imported and accounts still need to be activated.
 
 ```
-Admin 選取 pending slot（NPI + 姓名 已知）
-  → 填入受邀者 email
+Admin selects a pending slot (NPI + name already known)
+  → enters the invitee email
   → POST /api/invitations { clinicMemberId, email }
 
-後端：
-  1. 驗 slot 存在、status='pending'、user_id=NULL
-  2. 驗 Admin 有權限管理此診所
-  3. 更新 clinic_member.invited_email = email
-  4. 建立 invitation（token, clinic_member_id）
-  5. 寄送邀請信（含 accept link）
+Backend:
+  1. Confirm the slot exists, status='pending', and user_id=NULL
+  2. Confirm the admin can manage this clinic
+  3. Set clinic_member.invited_email = email
+  4. Create an invitation (token, clinic_member_id)
+  5. Send the invitation email with the accept link
 ```
 
----
+### Scenario B: new invitation (create the slot)
 
-### 情境 B：全新邀請（當場建立 Slot）
-
-適用於：邀請一個系統中原本沒有記錄的新醫師。
+Used when inviting a provider who is not already represented by a pending slot.
 
 ```
-Admin 選角色（clinic_admin / provider）
-  若 provider：選現有 NPI 或新增 NPI
-  → 填入受邀者 email
+Admin selects a role (clinic_admin / provider)
+  If provider: select an existing NPI or create one
+  → enters the invitee email
   → POST /api/invitations { clinicId, providerId?, email, role }
 
-後端：
-  1. 驗 Admin 有權限（clinic_admin 需要 platform admin 才能邀請）
-  2. 建立 clinic_member（pending, user_id=NULL, provider_id）
-  3. 更新 clinic_member.invited_email = email
-  4. 建立 invitation（token, clinic_member_id）
-  5. 寄送邀請信
+Backend:
+  1. Confirm the admin is allowed (clinic_admin invites require a platform admin)
+  2. Create a clinic_member (pending, user_id=NULL, provider_id)
+  3. Set clinic_member.invited_email = email
+  4. Create an invitation (token, clinic_member_id)
+  5. Send the invitation email
 ```
 
-**API 判斷邏輯：** `POST /api/invitations` body 含 `clinicMemberId` → 情境 A；含 `clinicId` → 情境 B。
+`POST /api/invitations` uses scenario A when the body contains `clinicMemberId`, and scenario B when it contains `clinicId`.
 
----
-
-### 接受邀請流程（兩種情境共用）
+### Accepting an invitation (both scenarios)
 
 ```
-使用者點擊邀請信連結 → accept-invite.html?token=...
+User opens the email link → accept-invite.html?token=...
   → GET /api/invitations/:token
-    回傳：{ email, role, clinicName, provider: { npi, name, specialty } | null }
+    Returns: { email, role, clinicName, provider: { npi, name, specialty } | null }
 
-若已有帳號（session 存在）：
-  → 直接點擊「加入診所」
+If an account already exists (session present):
+  → click "Join clinic"
 
-若無帳號：
-  → 填寫姓名 + 密碼 → 建立 BetterAuth 帳號（emailVerified=true）
+If no account exists:
+  → enter name + password → create a Better Auth account (emailVerified=true)
 
 → POST /api/invitations/:token/accept { name?, password? }
 
-後端：
-  1. 驗 invitation 未過期且 status='pending'
-  2. 若 user 不存在：建立帳號
-  3. 驗 user.email === clinic_member.invited_email（安全防護）
-  4. 更新 clinic_member：user_id = user.id, status = 'active'
-  5. 更新 invitation：status = 'accepted'
+Backend:
+  1. Confirm the invitation is pending and unexpired
+  2. Create the user if needed
+  3. Confirm user.email === clinic_member.invited_email
+  4. Set clinic_member.user_id = user.id and status = 'active'
+  5. Set invitation.status = 'accepted'
 ```
 
-**安全防護：** 即使 token 洩漏，只有 `email` 與 `invited_email` 吻合的帳號才能成功接受。
+Even if a token leaks, only an account whose email matches `invited_email` can accept it.
 
 ---
 
-## 授權架構
+## Authorization
 
-BetterAuth 負責**認證**（Authentication）：登入、session 管理、知道「我是誰」。
-
-我們的 middleware 負責**授權**（Authorization）：「我有什麼權限」。
+Better Auth handles **authentication** (login, sessions, identity). Application middleware handles **authorization**.
 
 ```
-每次 API 請求：
-  requireAuth      → 呼叫 BetterAuth 取得 session，得知 user.id
-  isPlatformAdmin  → 查 clinic_members WHERE user_id=? AND clinic_id='1' AND role='caipa_admin' AND status='active'
-  isClinicAdmin    → 查 clinic_members WHERE user_id=? AND clinic_id=:id AND role='clinic_admin' AND status='active'
+On each API request:
+  requireAuth      → load the Better Auth session and user.id
+  isPlatformAdmin  → clinic_members WHERE user_id=? AND clinic_id='1' AND role='platform_admin' AND status='active'
+  isClinicAdmin    → clinic_members WHERE user_id=? AND clinic_id=:id AND role='clinic_admin' AND status='active'
 ```
 
-每次請求都查 `clinic_members` 表，**不在 token/session 中快取角色**，確保角色變更即時生效。
+Roles are looked up from `clinic_members` on every request. They are not cached on the session, so membership changes take effect immediately.
 
 ---
 
-## NPI 管理
+## NPI management
 
-- `GET /api/providers`：列出所有 NPI（requireAuth）
-- `POST /api/providers`：新增 NPI（requireAuth）
-- NPI 全域唯一（UNIQUE constraint on `npi` column）
-- 同一 NPI 可透過多個 `clinic_members.provider_id` 出現在不同診所
+- `GET /api/providers`: list all NPIs (`requireAuth`)
+- `POST /api/providers`: create an NPI (`requireAuth`)
+- NPI values are globally unique
+- The same NPI can appear in multiple clinics through `clinic_members.provider_id`
 
 ---
 
-## 種子資料（Seed）
+## Seed data
 
-執行 `pnpm seed` 會：
-1. 建立平台管理員帳號（由 `.env` 的 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 決定）
-2. 確保 CAIPA Platform Clinic（`id='1'`）存在
-3. 建立管理員的 `clinic_member`（`role='caipa_admin'`, `status='active'`）
+`pnpm tsx src/seed.ts`:
 
-Seed 設計為**冪等**：重複執行不會產生重複資料。
+1. Creates the platform admin account from `ADMIN_EMAIL` / `ADMIN_PASSWORD`
+2. Ensures Platform Clinic (`id='1'`) exists
+3. Creates the admin `clinic_member` (`role='platform_admin'`, `status='active'`)
+
+The seed is idempotent: running it again does not create duplicate records.

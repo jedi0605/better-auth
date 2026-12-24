@@ -1,8 +1,8 @@
 import { Router } from 'express'
 import { requireAuth } from '../middleware/requireAuth.js'
 import { prisma } from '../db.js'
+import { PLATFORM_ADMIN_ROLE, PLATFORM_CLINIC_ID } from '../constants.js'
 
-const CAIPA_CLINIC_ID = '1'
 const router = Router()
 
 router.get('/api/me', requireAuth, async (req, res) => {
@@ -12,11 +12,11 @@ router.get('/api/me', requireAuth, async (req, res) => {
   })
 
   const isPlatformAdmin = memberships.some(
-    m => m.clinic_id === CAIPA_CLINIC_ID && m.role === 'caipa_admin',
+    m => m.clinic_id === PLATFORM_CLINIC_ID && m.role === PLATFORM_ADMIN_ROLE,
   )
 
   const clinics = memberships
-    .filter(m => m.clinic_id !== CAIPA_CLINIC_ID)
+    .filter(m => m.clinic_id !== PLATFORM_CLINIC_ID)
     .map(m => ({ id: m.clinics.id, name: m.clinics.name, role: m.role }))
 
   res.json({

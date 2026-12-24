@@ -30,7 +30,7 @@ export const auth = betterAuth({
     ...(process.env.MFA_ENABLED === 'true'
       ? [
           twoFactor({
-            issuer: '診所管理平台',
+            issuer: 'Clinic Platform',
             otpOptions: {
               sendOTP: async (data) => {
                 await sendMfaOtp(data.user.email, data.otp)

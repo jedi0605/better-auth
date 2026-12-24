@@ -3,8 +3,8 @@ import { requireAuth } from '../middleware/requireAuth.js'
 import { isPlatformAdmin } from '../middleware/isPlatformAdmin.js'
 import { isClinicAdmin } from '../middleware/isClinicAdmin.js'
 import { prisma } from '../db.js'
+import { PLATFORM_CLINIC_ID } from '../constants.js'
 
-const CAIPA_CLINIC_ID = '1'
 const router = Router()
 
 router.post('/api/clinics', requireAuth, isPlatformAdmin, async (req, res) => {
@@ -31,13 +31,13 @@ router.post('/api/clinics', requireAuth, isPlatformAdmin, async (req, res) => {
 
 router.get('/api/clinics', requireAuth, isPlatformAdmin, async (_req, res) => {
   const clinics = await prisma.clinics.findMany({
-    where: { id: { not: CAIPA_CLINIC_ID } },
+    where: { id: { not: PLATFORM_CLINIC_ID } },
     orderBy: { created_at: 'asc' },
   })
   res.json(clinics)
 })
 
-// 列出 active 成員
+// List active members
 router.get('/api/clinics/:clinicId/members', requireAuth, isClinicAdmin, async (req, res) => {
   const clinicId = req.params['clinicId'] as string
   const members = await prisma.clinic_members.findMany({
@@ -69,7 +69,7 @@ router.get('/api/clinics/:clinicId/members', requireAuth, isClinicAdmin, async (
   )
 })
 
-// 列出 pending slots（供 invite.html 選取）
+// List pending slots (used by invite.html)
 router.get('/api/clinics/:clinicId/members/pending', requireAuth, isClinicAdmin, async (req, res) => {
   const clinicId = req.params['clinicId'] as string
   const slots = await prisma.clinic_members.findMany({

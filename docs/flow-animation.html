@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>使用者管理 — 資料流動畫</title>
+<title>User management — data-flow animation</title>
 <style>
   *,*::before,*::after{box-sizing:border-box}
-  body{font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:1.5rem}
+  body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:1.5rem}
   h1{font-size:1.4rem;margin:0 0 .25rem}
   .sub{color:#94a3b8;font-size:.85rem;margin-bottom:1rem}
   .tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
@@ -55,8 +55,8 @@
 </style>
 </head>
 <body>
-  <h1>使用者管理 — 資料流動畫</h1>
-  <div class="sub">逐步觀察邀請、建立帳號、登入時資料如何在前端、後端與資料表之間流動</div>
+  <h1>User management — data-flow animation</h1>
+  <div class="sub">Step through invitations, account creation, and login as data moves among the frontend, backend, and tables</div>
 
   <div class="tabs" id="tabs"></div>
 
@@ -73,100 +73,100 @@
       <div class="desc" id="desc"></div>
       <div class="bar"><div id="barfill"></div></div>
       <div class="ctrls">
-        <button id="prev">◀ 上一步</button>
-        <button id="play" class="play">▶ 播放</button>
-        <button id="next">下一步 ▶</button>
-        <button id="reset">↻ 重設</button>
+        <button id="prev">◀ Previous</button>
+        <button id="play" class="play">▶ Play</button>
+        <button id="next">Next ▶</button>
+        <button id="reset">↻ Reset</button>
       </div>
       <div class="legend">
-        <span><i class="dot" style="background:#fbbf24"></i>請求/資料</span>
-        <span><i class="dot" style="background:#a78bfa"></i>並發請求 B</span>
-        <span><i class="dot" style="background:#22c55e"></i>處理中</span>
-        <span><i class="dot" style="background:#ef4444"></i>錯誤</span>
+        <span><i class="dot" style="background:#fbbf24"></i>Request / data</span>
+        <span><i class="dot" style="background:#a78bfa"></i>Concurrent request B</span>
+        <span><i class="dot" style="background:#22c55e"></i>In progress</span>
+        <span><i class="dot" style="background:#ef4444"></i>Error</span>
       </div>
     </div>
   </div>
 
 <script>
-// ---- 角色座標（百分比定位） ----
+// ---- Actor positions (percent) ----
 const ACTORS = {
-  user:     {ico:'🧑',  nm:'使用者/管理員', meta:'瀏覽器', x:2,  y:42},
-  frontend: {ico:'🖥️', nm:'前端頁面',       meta:'fetch',  x:20, y:42},
-  backend:  {ico:'⚙️',  nm:'後端 API',       meta:'Express + better-auth', x:40, y:42},
-  email:    {ico:'✉️',  nm:'Email 服務',     meta:'Nodemailer', x:40, y:4},
+  user:     {ico:'🧑',  nm:'User / admin', meta:'Browser', x:2,  y:42},
+  frontend: {ico:'🖥️', nm:'Frontend',       meta:'fetch',  x:20, y:42},
+  backend:  {ico:'⚙️',  nm:'Backend API',       meta:'Express + better-auth', x:40, y:42},
+  email:    {ico:'✉️',  nm:'Email service',     meta:'Nodemailer', x:40, y:4},
   t_user:   {ico:'🗄️', nm:'user',           meta:'', x:74, y:2,  db:true},
   t_account:{ico:'🗄️', nm:'account',        meta:'', x:74, y:26, db:true},
   t_member: {ico:'🗄️', nm:'clinic_members', meta:'', x:74, y:50, db:true},
   t_invite: {ico:'🗄️', nm:'invitations',    meta:'', x:74, y:74, db:true},
 };
 
-// ---- 流程定義 ----
+// ---- Flow definitions ----
 // step: {text, from, to, label, hl:[], db:{table,action:'insert|update|query|delete',key,text}, err, t2:{from,to,label}}
 const FLOWS = {
   send: {
-    title:'① Email 邀請 — 發送',
+    title:'1. Email invitation — send',
     steps:[
-      {text:'管理員在前端填寫受邀者 <code>email</code>、診所、角色，按下送出。', from:'user', to:'frontend', label:'email, clinicId, role'},
-      {text:'前端送出 <code>POST /api/invitations</code> 到後端。', from:'frontend', to:'backend', label:'POST /api/invitations'},
-      {text:'後端先查 <code>clinic_members</code> 確認管理員有權限（caipa_admin / clinic_admin）。', from:'backend', to:'t_member', label:'查權限', db:{table:'t_member',action:'query'}},
-      {text:'建立一筆 <code>clinic_members</code> slot：<code>user_id=null</code>、<code>status=pending</code>、<code>invited_email</code> 記下 email。此時 email 第一次被記錄，但<b>還沒有 user 帳號</b>。', from:'backend', to:'t_member', label:'INSERT slot', db:{table:'t_member',action:'insert',key:'slotA',text:'user_id=null · pending · invited=X'}},
-      {text:'建立 <code>invitations</code> 記錄：產生 64 字元 <code>token</code>、<code>status=pending</code>、72 小時後過期。', from:'backend', to:'t_invite', label:'INSERT token', db:{table:'t_invite',action:'insert',key:'inv1',text:'token-1 · pending · 72h'}},
-      {text:'後端透過 Nodemailer 寄出含邀請連結的信件。', from:'backend', to:'email', label:'寄送邀請信', hl:['email']},
-      {text:'回傳 <code>201 Invitation sent</code>。<span class="ok">user 表全程未被觸碰 — 未接受的邀請不會污染帳號池。</span>', from:'backend', to:'frontend', label:'201 OK'},
+      {text:'The admin enters the invitee <code>email</code>, clinic, and role, then submits.', from:'user', to:'frontend', label:'email, clinicId, role'},
+      {text:'The frontend sends <code>POST /api/invitations</code> to the backend.', from:'frontend', to:'backend', label:'POST /api/invitations'},
+      {text:'The backend queries <code>clinic_members</code> to confirm the caller is a <code>platform_admin</code> or <code>clinic_admin</code>.', from:'backend', to:'t_member', label:'check role', db:{table:'t_member',action:'query'}},
+      {text:'A <code>clinic_members</code> slot is created with <code>user_id=null</code>, <code>status=pending</code>, and <code>invited_email</code>. The email is recorded, but <b>no user account exists yet</b>.', from:'backend', to:'t_member', label:'INSERT slot', db:{table:'t_member',action:'insert',key:'slotA',text:'user_id=null · pending · invited=X'}},
+      {text:'An <code>invitations</code> row is created with a 64-character <code>token</code>, <code>status=pending</code>, and a 72-hour expiry.', from:'backend', to:'t_invite', label:'INSERT token', db:{table:'t_invite',action:'insert',key:'inv1',text:'token-1 · pending · 72h'}},
+      {text:'The backend sends the invitation email through Nodemailer.', from:'backend', to:'email', label:'send invite', hl:['email']},
+      {text:'The API returns <code>201 Invitation sent</code>. <span class="ok">The user table is untouched — unaccepted invitations do not create accounts.</span>', from:'backend', to:'frontend', label:'201 OK'},
     ]
   },
   accept: {
-    title:'② Email 邀請 — 接受',
+    title:'2. Email invitation — accept',
     pre:{t_member:[{key:'slotA',text:'user_id=null · pending · invited=X'}], t_invite:[{key:'inv1',text:'token-1 · pending · 72h'}]},
     steps:[
-      {text:'受邀者點擊信中連結，前端讀出 URL 的 <code>token</code>，呼叫 <code>GET /api/invitations/:token</code>。', from:'frontend', to:'backend', label:'GET /invitations/token-1'},
-      {text:'後端查 <code>invitations</code> 驗證 token：存在、<code>pending</code>、未過期 → 回傳邀請資訊。', from:'backend', to:'t_invite', label:'驗證 token', db:{table:'t_invite',action:'query'}},
-      {text:'受邀者填寫 <code>name</code> + <code>password</code>，送出 <code>POST /api/invitations/:token/accept</code>。', from:'user', to:'backend', label:'accept + name,password'},
-      {text:'後端用 <code>invited_email</code> 查 <code>user</code> 表 → 查無此人（<code>null</code>）。', from:'backend', to:'t_user', label:'findUnique(email)→null', db:{table:'t_user',action:'query'}},
-      {text:'呼叫 <code>signUpEmail</code> 建立 <code>user</code> 帳號。<b>user.email 在此首次寫入。</b>', from:'backend', to:'t_user', label:'INSERT user', db:{table:'t_user',action:'insert',key:'u1',text:'id=u1 · email=X · name'}},
-      {text:'同時在 <code>account</code> 表寫入雜湊後的密碼（credential）。', from:'backend', to:'t_account', label:'INSERT password', db:{table:'t_account',action:'insert',key:'a1',text:'userId=u1 · credential · argon2'}},
-      {text:'強制設定 <code>emailVerified=true</code>（邀請信本身已驗證身份）。', from:'backend', to:'t_user', label:'emailVerified=true', db:{table:'t_user',action:'update',key:'u1',text:'id=u1 · email=X · verified✓'}},
-      {text:'把 slot 綁定到新帳號：<code>user_id=u1</code>、<code>status=active</code>。', from:'backend', to:'t_member', label:'UPDATE slot', db:{table:'t_member',action:'update',key:'slotA',text:'user_id=u1 · active'}},
-      {text:'標記邀請已用：<code>invitations.status=accepted</code>。<span class="ok">完成。</span>', from:'backend', to:'t_invite', label:'status=accepted', db:{table:'t_invite',action:'update',key:'inv1',text:'token-1 · accepted'}},
+      {text:'The invitee opens the email link. The frontend reads <code>token</code> from the URL and calls <code>GET /api/invitations/:token</code>.', from:'frontend', to:'backend', label:'GET /invitations/token-1'},
+      {text:'The backend validates the token: it exists, is <code>pending</code>, and is unexpired, then returns invitation details.', from:'backend', to:'t_invite', label:'validate token', db:{table:'t_invite',action:'query'}},
+      {text:'The invitee enters <code>name</code> + <code>password</code> and submits <code>POST /api/invitations/:token/accept</code>.', from:'user', to:'backend', label:'accept + name,password'},
+      {text:'The backend looks up <code>user</code> by <code>invited_email</code> and finds no row (<code>null</code>).', from:'backend', to:'t_user', label:'findUnique(email)→null', db:{table:'t_user',action:'query'}},
+      {text:'<code>signUpEmail</code> creates the <code>user</code> account. <b>user.email is written here for the first time.</b>', from:'backend', to:'t_user', label:'INSERT user', db:{table:'t_user',action:'insert',key:'u1',text:'id=u1 · email=X · name'}},
+      {text:'The hashed password is written to <code>account</code> as a credential.', from:'backend', to:'t_account', label:'INSERT password', db:{table:'t_account',action:'insert',key:'a1',text:'userId=u1 · credential · argon2'}},
+      {text:'<code>emailVerified</code> is set to <code>true</code> because the invitation email already proved control of the address.', from:'backend', to:'t_user', label:'emailVerified=true', db:{table:'t_user',action:'update',key:'u1',text:'id=u1 · email=X · verified✓'}},
+      {text:'The slot is bound to the new account: <code>user_id=u1</code>, <code>status=active</code>.', from:'backend', to:'t_member', label:'UPDATE slot', db:{table:'t_member',action:'update',key:'slotA',text:'user_id=u1 · active'}},
+      {text:'The invitation is marked used: <code>invitations.status=accepted</code>. <span class="ok">Done.</span>', from:'backend', to:'t_invite', label:'status=accepted', db:{table:'t_invite',action:'update',key:'inv1',text:'token-1 · accepted'}},
     ]
   },
   username: {
-    title:'③ Username 帳號建立（無 Email）',
+    title:'3. Username account (no email)',
     steps:[
-      {text:'平台管理員填 <code>username</code>、<code>name</code>、<code>password</code>，送出 <code>POST /api/users</code>。', from:'user', to:'backend', label:'POST /api/users'},
-      {text:'中介層檢查：<code>requireAuth</code> + <code>isPlatformAdmin</code>（查 clinic_members 確認 caipa_admin）。', from:'backend', to:'t_member', label:'isPlatformAdmin', db:{table:'t_member',action:'query'}},
-      {text:'檢查 <code>username</code> 是否已被使用 → 沒有才繼續。', from:'backend', to:'t_user', label:'username 唯一?', db:{table:'t_user',action:'query'}},
-      {text:'呼叫 <code>signUpUsername</code> 建立 <code>user</code>：有 username、<b><code>email=null</code></b>。', from:'backend', to:'t_user', label:'INSERT user', db:{table:'t_user',action:'insert',key:'u2',text:'id=u2 · email=null · user=dr_chen'}},
-      {text:'在 <code>account</code> 表寫入雜湊密碼。', from:'backend', to:'t_account', label:'INSERT password', db:{table:'t_account',action:'insert',key:'a2',text:'userId=u2 · credential'}},
-      {text:'回 <code>201</code>。管理員再線下把 username + 初始密碼告知使用者。<span class="warn">此帳號無 email，無法自助重設密碼。</span>', from:'backend', to:'user', label:'201 userId'},
+      {text:'The platform admin enters <code>username</code>, <code>name</code>, and <code>password</code>, then submits <code>POST /api/users</code>.', from:'user', to:'backend', label:'POST /api/users'},
+      {text:'Middleware checks <code>requireAuth</code> + <code>isPlatformAdmin</code> (clinic_members must show <code>platform_admin</code>).', from:'backend', to:'t_member', label:'isPlatformAdmin', db:{table:'t_member',action:'query'}},
+      {text:'The backend checks whether <code>username</code> is already taken.', from:'backend', to:'t_user', label:'username unique?', db:{table:'t_user',action:'query'}},
+      {text:'<code>signUpEmail</code> creates the account with a username; the placeholder email is then cleared so <b><code>email=null</code></b>.', from:'backend', to:'t_user', label:'INSERT user', db:{table:'t_user',action:'insert',key:'u2',text:'id=u2 · email=null · user=dr_chen'}},
+      {text:'The hashed password is written to <code>account</code>.', from:'backend', to:'t_account', label:'INSERT password', db:{table:'t_account',action:'insert',key:'a2',text:'userId=u2 · credential'}},
+      {text:'The API returns <code>201</code>. The admin shares the username and initial password out of band. <span class="warn">This account has no email, so it cannot self-reset a password.</span>', from:'backend', to:'user', label:'201 userId'},
     ]
   },
   login: {
-    title:'④ 登入（Email 或 Username 混合）',
+    title:'4. Login (email or username)',
     pre:{t_user:[{key:'u1',text:'id=u1 · email=X · verified✓'},{key:'u2',text:'id=u2 · email=null · user=dr_chen'}], t_account:[{key:'a1',text:'userId=u1 · credential'},{key:'a2',text:'userId=u2 · credential'}]},
     steps:[
-      {text:'使用者在登入頁輸入 identifier + 密碼。前端用 <code>identifier.includes("@")</code> 判斷型別。', from:'user', to:'frontend', label:'identifier, password'},
-      {text:'<b>含 @</b> → <code>POST /api/auth/sign-in/email</code>；<b>不含 @</b> → <code>.../sign-in/username</code>。', from:'frontend', to:'backend', label:'sign-in/email 或 /username'},
-      {text:'後端依 email 或 username 找出對應的 <code>account</code>，比對雜湊密碼。', from:'backend', to:'t_account', label:'驗證密碼', db:{table:'t_account',action:'query'}},
-      {text:'email 帳號需 <code>emailVerified=true</code> 才放行；username 帳號不受此限。', from:'backend', to:'t_user', label:'emailVerified?', db:{table:'t_user',action:'query'}},
-      {text:'建立 Session（寫入 cookie）。<span class="ok">登入成功 → dashboard。</span>', from:'backend', to:'user', label:'Set-Cookie session'},
+      {text:'The user enters an identifier and password. The frontend uses <code>identifier.includes("@")</code> to choose the login type.', from:'user', to:'frontend', label:'identifier, password'},
+      {text:'<b>Contains @</b> → <code>POST /api/auth/sign-in/email</code>; <b>otherwise</b> → <code>.../sign-in/username</code>.', from:'frontend', to:'backend', label:'sign-in/email or /username'},
+      {text:'The backend finds the matching <code>account</code> by email or username and compares the password hash.', from:'backend', to:'t_account', label:'verify password', db:{table:'t_account',action:'query'}},
+      {text:'Email accounts require <code>emailVerified=true</code>. Username accounts skip that check.', from:'backend', to:'t_user', label:'emailVerified?', db:{table:'t_user',action:'query'}},
+      {text:'A session cookie is created. <span class="ok">Login succeeds → dashboard.</span>', from:'backend', to:'user', label:'Set-Cookie session'},
     ]
   },
   race: {
-    title:'⑤ Race Condition（同 email 並發接受）',
-    pre:{t_member:[{key:'sA',text:'診所A slot · pending · invited=X'},{key:'sB',text:'診所B slot · pending · invited=X'}], t_invite:[{key:'i1',text:'token-1 · pending'},{key:'i2',text:'token-2 · pending'}]},
+    title:'5. Race condition (concurrent accept, same email)',
+    pre:{t_member:[{key:'sA',text:'Clinic A slot · pending · invited=X'},{key:'sB',text:'Clinic B slot · pending · invited=X'}], t_invite:[{key:'i1',text:'token-1 · pending'},{key:'i2',text:'token-2 · pending'}]},
     steps:[
-      {text:'同一個 email <code>X</code> 有 <b>兩份 pending 邀請</b>（診所 A 的 token-1、診所 B 的 token-2）。受邀者在兩個分頁<b>幾乎同時</b>按下接受。', from:'user', to:'backend', label:'accept token-1', t2:{from:'user', to:'backend', label:'accept token-2'}},
-      {text:'兩個請求都查 <code>user</code> 表 → 因為彼此都還沒寫入，<b>兩邊都拿到 null</b>。', from:'backend', to:'t_user', label:'A: findUnique→null', t2:{from:'backend', to:'t_user', label:'B: findUnique→null'}, db:{table:'t_user',action:'query'}},
-      {text:'請求 A 先 <code>signUpEmail</code> → 成功建立 user。', from:'backend', to:'t_user', label:'A: INSERT user ✓', db:{table:'t_user',action:'insert',key:'u1',text:'id=u1 · email=X'}},
-      {text:'請求 B 接著 <code>signUpEmail</code> → <code>email UNIQUE</code> 衝突 → 未處理例外。', from:'backend', to:'t_user', label:'B: INSERT → 衝突', err:true, db:{table:'t_user',action:'flash',key:'u1'}},
-      {text:'<span class="warn">請求 B 回傳 500，使用者看到錯誤畫面。</span>資料未損壞（UNIQUE 兜底），但體驗不佳。', from:'t_user', to:'backend', label:'💥 500', err:true},
-      {text:'<span class="ok">修法：</span>把 <code>signUpEmail</code> 包進 <code>try/catch</code>，捕捉到衝突就 fallthrough 去查既有 user。觸發條件很窄（同 email 兩邀請 + 毫秒級並發），但修補成本低。', from:'backend', to:'user', label:'try/catch fallthrough', hl:['backend']},
+      {text:'The same email <code>X</code> has <b>two pending invitations</b> (clinic A token-1, clinic B token-2). The invitee accepts both in two tabs at nearly the same time.', from:'user', to:'backend', label:'accept token-1', t2:{from:'user', to:'backend', label:'accept token-2'}},
+      {text:'Both requests look up <code>user</code>. Neither write has landed yet, so <b>both see null</b>.', from:'backend', to:'t_user', label:'A: findUnique→null', t2:{from:'backend', to:'t_user', label:'B: findUnique→null'}, db:{table:'t_user',action:'query'}},
+      {text:'Request A calls <code>signUpEmail</code> and creates the user.', from:'backend', to:'t_user', label:'A: INSERT user ✓', db:{table:'t_user',action:'insert',key:'u1',text:'id=u1 · email=X'}},
+      {text:'Request B then calls <code>signUpEmail</code> → <code>email UNIQUE</code> conflict → unhandled exception.', from:'backend', to:'t_user', label:'B: INSERT → conflict', err:true, db:{table:'t_user',action:'flash',key:'u1'}},
+      {text:'<span class="warn">Request B returns 500 and the user sees an error.</span> Data is not corrupted (UNIQUE still holds), but the experience is poor.', from:'t_user', to:'backend', label:'500', err:true},
+      {text:'<span class="ok">Fix:</span> wrap <code>signUpEmail</code> in <code>try/catch</code> and, on conflict, fall through to load the existing user. The trigger is narrow (two invites, same email, millisecond overlap), and the patch is small.', from:'backend', to:'user', label:'try/catch fallthrough', hl:['backend']},
     ]
   },
 };
 
-// ---- 渲染角色 ----
+// ---- Render actors ----
 const stage = document.getElementById('stage');
 const actorEls = {};
 for(const [k,a] of Object.entries(ACTORS)){
@@ -183,7 +183,7 @@ for(const [k,a] of Object.entries(ACTORS)){
 const token = document.getElementById('token');
 const token2 = document.getElementById('token2');
 
-// ---- 狀態 ----
+// ---- State ----
 let curFlow='send', idx=-1, playing=false, timer=null;
 let db = {};
 
@@ -235,7 +235,7 @@ function flyToken(tok, from, to, label, err){
 
 function clearHL(){ Object.values(actorEls).forEach(e=>e.classList.remove('hl','act','err')); }
 
-// 重播至某步（DB 即時套用，僅動畫當前步）
+// Replay up to a step (apply DB effects immediately; animate only the current step)
 function gotoStep(i){
   resetDB();
   for(let s=0;s<=i;s++) applyDB(FLOWS[curFlow].steps[s].db);
@@ -248,9 +248,9 @@ function gotoStep(i){
   if(step.from&&step.to) flyToken(token, step.from, step.to, step.label, step.err);
   if(step.t2){ flyToken(token2, step.t2.from, step.t2.to, step.t2.label, step.err); }
   else { token2.style.opacity='0'; }
-  // 文案
+  // Copy
   document.getElementById('desc').innerHTML = step.text;
-  document.getElementById('stepn').textContent = `步驟 ${i+1} / ${FLOWS[curFlow].steps.length}`;
+  document.getElementById('stepn').textContent = `Step ${i+1} / ${FLOWS[curFlow].steps.length}`;
   document.getElementById('barfill').style.width = ((i+1)/FLOWS[curFlow].steps.length*100)+'%';
   document.getElementById('prev').disabled = i<=0;
   document.getElementById('next').disabled = i>=FLOWS[curFlow].steps.length-1;
@@ -261,21 +261,21 @@ function loadFlow(key){
   document.getElementById('ptitle').textContent = FLOWS[key].title;
   [...document.querySelectorAll('.tab')].forEach(t=>t.classList.toggle('active',t.dataset.k===key));
   resetDB(); clearHL(); token.style.opacity='0'; token2.style.opacity='0';
-  document.getElementById('desc').innerHTML='按「播放」或「下一步」開始。';
+  document.getElementById('desc').innerHTML='Press Play or Next to start.';
   document.getElementById('stepn').textContent='';
   document.getElementById('barfill').style.width='0';
   document.getElementById('prev').disabled=true;
   document.getElementById('next').disabled=false;
 }
 
-// ---- 控制 ----
+// ---- Controls ----
 function next(){ if(idx<FLOWS[curFlow].steps.length-1) gotoStep(idx+1); else stopPlay(); }
 function prev(){ if(idx>0) gotoStep(idx-1); }
-function stopPlay(){ playing=false; clearInterval(timer); document.getElementById('play').textContent='▶ 播放'; }
+function stopPlay(){ playing=false; clearInterval(timer); document.getElementById('play').textContent='▶ Play'; }
 function play(){
   if(playing){ stopPlay(); return; }
   if(idx>=FLOWS[curFlow].steps.length-1) gotoStep(0); else next();
-  playing=true; document.getElementById('play').textContent='⏸ 暫停';
+  playing=true; document.getElementById('play').textContent='⏸ Pause';
   timer=setInterval(()=>{ if(idx>=FLOWS[curFlow].steps.length-1){ stopPlay(); } else next(); }, 2600);
 }
 
@@ -284,7 +284,7 @@ document.getElementById('prev').onclick=()=>{stopPlay();prev();};
 document.getElementById('play').onclick=play;
 document.getElementById('reset').onclick=()=>loadFlow(curFlow);
 
-// ---- 分頁 ----
+// ---- Tabs ----
 const tabsEl=document.getElementById('tabs');
 for(const [k,f] of Object.entries(FLOWS)){
   const b=document.createElement('div'); b.className='tab'; b.dataset.k=k; b.textContent=f.title;
